@@ -1,0 +1,970 @@
+<!doctype html>
+<html lang="he" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#090d16" />
+  <title>FlightDuel — Bluefy iPhone Client</title>
+  <style>
+    :root {
+      --bg: #090d16;
+      --card: #0f172a;
+      --card2: #020617;
+      --border: #1e293b;
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --sky: #38bdf8;
+      --sky-dark: #0284c7;
+      --amber: #f59e0b;
+      --emerald: #10b981;
+      --rose: #f43f5e;
+    }
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    html, body {
+      margin: 0; padding: 0; min-height: 100%;
+      background: var(--bg); color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      overscroll-behavior: none;
+    }
+    button {
+      font-family: inherit; cursor: pointer; border: none; color: inherit;
+      transition: transform 0.1s ease, opacity 0.15s ease;
+    }
+    button:active { transform: scale(0.97); }
+    button:disabled { opacity: 0.45; cursor: default; transform: none; }
+    input {
+      font-family: inherit; color: var(--text); background: var(--card2);
+      border: 1px solid var(--border); border-radius: 12px; padding: 11px 14px;
+      font-size: 15px; width: 100%; outline: none;
+    }
+    input:focus { border-color: var(--sky); }
+    .app { min-height: 100vh; display: flex; flex-direction: column; }
+    .header {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 12px 16px; background: rgba(2,6,23,0.9);
+      border-bottom: 1px solid var(--border); position: sticky; top: 0; z-index: 20;
+    }
+    .brand { display: flex; align-items: center; gap: 10px; }
+    .logo {
+      width: 36px; height: 36px; border-radius: 11px;
+      background: linear-gradient(135deg, #0ea5e9, #4f46e5);
+      display: flex; align-items: center; justify-content: center; font-size: 18px;
+    }
+    .brand h1 { margin: 0; font-size: 16px; font-weight: 900; }
+    .brand small { color: var(--muted); font-size: 11px; display: block; }
+    .pill {
+      font-size: 11px; padding: 5px 10px; border-radius: 999px;
+      background: rgba(16,185,129,0.15); color: #6ee7b7; border: 1px solid rgba(16,185,129,0.35);
+      font-family: ui-monospace, SFMono-Regular, monospace;
+    }
+    .pill.off { background: #1e293b; color: var(--muted); border-color: #334155; }
+    .main { flex: 1; width: 100%; max-width: 440px; margin: 0 auto; padding: 16px; display: flex; flex-direction: column; gap: 14px; }
+    .card {
+      background: var(--card); border: 1px solid var(--border);
+      border-radius: 22px; padding: 16px;
+    }
+    .btn-primary {
+      width: 100%; padding: 15px 18px; border-radius: 18px; font-weight: 800; font-size: 15px;
+      background: linear-gradient(90deg, #0284c7, #38bdf8); color: #020617;
+      box-shadow: 0 10px 24px rgba(56,189,248,0.2);
+    }
+    .btn-secondary {
+      padding: 11px 16px; border-radius: 14px; font-weight: 700; font-size: 14px;
+      background: #1e293b; color: var(--text);
+    }
+    .btn-danger {
+      padding: 9px 12px; border-radius: 12px; font-weight: 700; font-size: 12px;
+      background: rgba(244,63,94,0.18); color: #fda4af; border: 1px solid rgba(244,63,94,0.35);
+    }
+    .alert {
+      padding: 12px 14px; border-radius: 16px; font-size: 13px; line-height: 1.5;
+      background: rgba(245,158,11,0.12); border: 1px solid rgba(245,158,11,0.35); color: #fde68a;
+    }
+    .alert.err {
+      background: rgba(244,63,94,0.14); border-color: rgba(244,63,94,0.4); color: #fecdd3;
+    }
+    .game-item {
+      width: 100%; text-align: right; padding: 14px; border-radius: 20px;
+      background: var(--card); border: 1px solid var(--border);
+      display: flex; align-items: center; gap: 14px;
+    }
+    .game-icon {
+      width: 46px; height: 46px; border-radius: 14px; display: flex; align-items: center;
+      justify-content: center; font-size: 22px; flex-shrink: 0;
+    }
+    .game-title { font-weight: 800; font-size: 15px; }
+    .game-sub { font-size: 12px; color: var(--muted); margin-top: 3px; }
+    .topbar { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+    .banner {
+      padding: 11px 14px; border-radius: 16px; text-align: center; font-weight: 700; font-size: 14px;
+      background: #1e293b; border: 1px solid #334155;
+    }
+    .banner.my { background: rgba(56,189,248,0.15); border-color: rgba(56,189,248,0.45); color: #bae6fd; }
+    .banner.win { background: rgba(16,185,129,0.18); border-color: rgba(16,185,129,0.45); color: #6ee7b7; }
+    .banner.lose { background: rgba(244,63,94,0.18); border-color: rgba(244,63,94,0.45); color: #fda4af; }
+
+    /* Connect 4 */
+    .c4-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 7px; direction: ltr; }
+    .c4-col { display: flex; flex-direction: column; gap: 7px; background: none; padding: 0; }
+    .c4-cell {
+      aspect-ratio: 1; border-radius: 999px; background: #020617; border: 1px solid #1e293b;
+      transition: transform 0.15s ease;
+    }
+    .c4-cell.p1 { background: radial-gradient(circle at 30% 30%, #7dd3fc, #0284c7); border-color: #bae6fd; }
+    .c4-cell.p2 { background: radial-gradient(circle at 30% 30%, #fcd34d, #ea580c); border-color: #fde68a; }
+    .c4-cell.win { box-shadow: 0 0 0 3px #fff; transform: scale(1.06); }
+
+    /* Battleship */
+    .bs-tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; background: var(--card); padding: 4px; border-radius: 16px; border: 1px solid var(--border); }
+    .bs-tab { padding: 9px; border-radius: 12px; font-weight: 800; font-size: 13px; background: transparent; color: var(--muted); }
+    .bs-tab.active { background: var(--sky); color: #020617; }
+    .bs-grid { display: grid; grid-template-columns: repeat(8, 1fr); gap: 5px; direction: ltr; }
+    .bs-cell {
+      aspect-ratio: 1; border-radius: 8px; background: #020617; border: 1px solid #1e293b;
+      display: flex; align-items: center; justify-content: center; font-size: 13px; font-weight: 800; padding: 0;
+    }
+    .bs-cell.ship { background: rgba(56,189,248,0.65); border-color: #7dd3fc; }
+    .bs-cell.hit { background: #f43f5e; border-color: #fda4af; color: #fff; }
+    .bs-cell.miss { background: #1e293b; border-color: #334155; color: #64748b; }
+
+    /* WordDuel */
+    .wd-rows { display: flex; flex-direction: column; gap: 6px; max-width: 268px; width: 100%; margin: 0 auto; }
+    .wd-row { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; }
+    .wd-tile {
+      aspect-ratio: 1; border-radius: 11px; border: 1px solid #1e293b; background: #020617;
+      display: flex; align-items: center; justify-content: center; font-size: 20px; font-weight: 900;
+    }
+    .wd-tile.filled { border-color: var(--sky); background: #0f172a; }
+    .wd-tile.correct { background: #059669; border-color: #34d399; color: #fff; }
+    .wd-tile.present { background: #f59e0b; border-color: #fcd34d; color: #020617; }
+    .wd-tile.absent { background: #1e293b; border-color: #334155; color: #94a3b8; }
+    .kb { display: flex; flex-direction: column; gap: 6px; }
+    .kb-row { display: flex; justify-content: center; gap: 4px; }
+    .kb-key {
+      height: 40px; min-width: 28px; flex: 1; max-width: 38px; border-radius: 8px;
+      background: #1e293b; color: #fff; font-weight: 800; font-size: 14px;
+    }
+    .kb-key.correct { background: #059669; }
+    .kb-key.present { background: #f59e0b; color: #020617; }
+    .kb-key.absent { background: #0f172a; color: #475569; }
+    .mini-dots { display: flex; gap: 6px; align-items: center; }
+    .mini-row { display: flex; gap: 2px; }
+    .mini-dot { width: 9px; height: 9px; border-radius: 2px; background: #334155; }
+    .mini-dot.correct { background: #10b981; }
+    .mini-dot.present { background: #f59e0b; }
+
+    /* Diag */
+    .log-box {
+      background: #020617; border: 1px solid var(--border); border-radius: 16px;
+      padding: 10px; height: 240px; overflow-y: auto; font-family: ui-monospace, monospace; font-size: 11px;
+      display: flex; flex-direction: column; gap: 6px;
+    }
+    .log-line { padding: 6px 8px; border-radius: 8px; border: 1px solid #1e293b; word-break: break-all; }
+    .log-line.tx { background: rgba(56,189,248,0.1); border-color: rgba(56,189,248,0.25); color: #bae6fd; }
+    .log-line.rx { background: rgba(16,185,129,0.1); border-color: rgba(16,185,129,0.25); color: #a7f3d0; }
+    .row { display: flex; gap: 8px; }
+  </style>
+</head>
+<body>
+  <div class="app" id="app"></div>
+
+  <script>
+    // =========================================================================
+    // 1. BLE PROTOCOL & BINARY PACKET CHUNKER (IDENTICAL TO ANDROID HOST)
+    // =========================================================================
+    const SERVICE_UUID = '7f1a0001-4d8c-4b61-9a2e-f116d0e10000';
+    const RX_UUID      = '7f1a0002-4d8c-4b61-9a2e-f116d0e10000';
+    const TX_UUID      = '7f1a0003-4d8c-4b61-9a2e-f116d0e10000';
+    const DICTIONARY   = ["חופשה", "שמיים", "דרכון", "טלפון", "חברים", "שולחן", "בקבוק", "חולצה", "מנורה", "ניקוד", "שקיעה", "זריחה", "עננים", "רוחות", "בריכה", "מסעדה", "גלידה", "עוגיה", "תותים", "מסיבה", "מתנות", "מצלמה", "כריות", "שמיכה", "סוללה", "נופים", "ארמון", "גשרים", "נהרות", "יערות", "פרחים", "ציפור", "צוללת", "ספינה", "חופים", "גלישה", "שחייה", "אימון", "הצלחה", "אלופה", "מהירה", "חזקים", "שמחים", "מיוחד", "מושלם", "משקפת", "קפיצה", "מסלול", "טיסות", "אוויר", "כרטיס", "בדיקה", "נחיתה", "המראה", "טייסת", "סיפור", "שירים", "סרטים", "אתרים", "מדינה", "עולמי", "קדימה", "אחורה", "שמאלה", "ימינה", "שלווה", "תכנית", "מקלדת", "מסכים", "כפתור", "חיבור", "שידור", "קליטה", "גיטרה", "פסנתר", "תופים", "ריקוד", "שערים", "בעיטה", "מסירה", "התקפה", "עבודה", "חופשי", "שבתות", "חגיגה", "ארוחה", "תבלין", "סלטים", "פסטות", "מאפים", "עוגות", "לימון", "בננות", "אפרסק", "אבטיח", "ענבים", "תמרים", "שקדים", "זיתים", "גבינה", "חביתה"];
+
+    class PacketChunker {
+      constructor() {
+        this.nextMsgId = 1;
+        this.incoming = new Map();
+        this.encoder = new TextEncoder();
+        this.decoder = new TextDecoder();
+      }
+      encodeToBytesChunks(jsonString, maxChunkSize = 20) {
+        const raw = this.encoder.encode(jsonString);
+        const cap = Math.max(17, maxChunkSize - 3);
+        const total = Math.max(1, Math.ceil(raw.length / cap));
+        if (total > 255) throw new Error('Packet too large for BLE');
+        const msgId = this.nextMsgId;
+        this.nextMsgId = (this.nextMsgId + 1) % 256;
+        const chunks = [];
+        for (let i = 0; i < total; i++) {
+          const slice = raw.slice(i * cap, (i + 1) * cap);
+          const frame = new Uint8Array(3 + slice.length);
+          frame[0] = msgId; frame[1] = i; frame[2] = total;
+          frame.set(slice, 3);
+          chunks.push(frame);
+        }
+        return chunks;
+      }
+      receiveBytesChunk(uint8) {
+        const now = Date.now();
+        for (const [id, e] of this.incoming.entries()) {
+          if (now - e.createdAt > 10000) this.incoming.delete(id);
+        }
+        if (uint8.length < 4) return null;
+        const msgId = uint8[0], index = uint8[1], total = uint8[2];
+        const payload = uint8.slice(3);
+        if (total === 1) return this.decoder.decode(payload);
+        let bucket = this.incoming.get(msgId);
+        if (!bucket) {
+          bucket = { total, parts: new Map(), createdAt: now };
+          this.incoming.set(msgId, bucket);
+        }
+        bucket.parts.set(index, payload);
+        if (bucket.parts.size === bucket.total) {
+          this.incoming.delete(msgId);
+          let len = 0;
+          for (let i = 0; i < total; i++) {
+            const p = bucket.parts.get(i);
+            if (!p) return null;
+            len += p.length;
+          }
+          const merged = new Uint8Array(len);
+          let offset = 0;
+          for (let i = 0; i < total; i++) {
+            const p = bucket.parts.get(i);
+            merged.set(p, offset);
+            offset += p.length;
+          }
+          return this.decoder.decode(merged);
+        }
+        return null;
+      }
+    }
+
+    // =========================================================================
+    // 2. WEB BLUETOOTH TRANSPORT (BLUEFY iOS + CHROME ANDROID COMPATIBLE)
+    // =========================================================================
+    const chunker = new PacketChunker();
+    let bleDevice = null;
+    let rxChar = null;
+    let txChar = null;
+    let writeChain = Promise.resolve();
+    let seq = 1;
+    let heartbeatId = null;
+
+    const state = {
+      nickname: localStorage.getItem('fd_name') || 'אייפון (אורח)',
+      opponentName: 'גלקסי (מארח)',
+      connState: 'idle', // idle | connecting | connected
+      roomName: '',
+      rttMs: null,
+      errorMsg: '',
+      activeGame: null, // null | 'battleship' | 'connect4' | 'wordduel' | 'diag'
+
+      // Connect 4 (Guest = 2, Host = 1)
+      c4: null,
+      // Battleship
+      bs: null,
+      // WordDuel
+      wd: null,
+      // Diag
+      diagLogs: [],
+      diagInput: 'שלום מאייפון (Bluefy)!',
+      diagRtt: null
+    };
+
+    function sendPacket(type, payload) {
+      if (!rxChar || state.connState !== 'connected') return;
+      const packet = { type, payload, seq: seq++, ts: Date.now() };
+      // Safe 20-byte chunks ensure zero truncation on every Bluefy / iOS / Android pair
+      const chunks = chunker.encodeToBytesChunks(JSON.stringify(packet), 20);
+      writeChain = writeChain.then(async () => {
+        for (const chunk of chunks) {
+          if (!rxChar) return;
+          if (typeof rxChar.writeValueWithResponse === 'function') {
+            await rxChar.writeValueWithResponse(chunk);
+          } else {
+            await rxChar.writeValue(chunk);
+          }
+        }
+      }).catch((err) => {
+        console.error('BLE write failed:', err);
+      });
+    }
+
+    async function connectBluefy() {
+      state.errorMsg = '';
+      if (!navigator.bluetooth) {
+        state.errorMsg = 'הדפדפן הזה לא תומך ב-Web Bluetooth. פתח את הקישור דרך אפליקציית Bluefy (ב-App Store) מעל כתובת HTTPS.';
+        render();
+        return;
+      }
+      try {
+        state.connState = 'connecting';
+        render();
+
+        const device = await navigator.bluetooth.requestDevice({
+          filters: [{ services: [SERVICE_UUID] }]
+        });
+        bleDevice = device;
+        state.roomName = (device.name || 'חדר').replace(/^FD-/, '');
+
+        device.addEventListener('gattserverdisconnected', () => {
+          if (bleDevice !== device) return; // the user disconnected on purpose
+          cleanupBle('החיבור נותק. ודא שהגלקסי קרוב ושבלוטות׳ דלוק.');
+        });
+
+        const server = await device.gatt.connect();
+        const service = await server.getPrimaryService(SERVICE_UUID);
+        rxChar = await service.getCharacteristic(RX_UUID);
+        txChar = await service.getCharacteristic(TX_UUID);
+
+        await txChar.startNotifications();
+        txChar.addEventListener('characteristicvaluechanged', (ev) => {
+          const dv = ev.target.value;
+          const bytes = new Uint8Array(dv.buffer, dv.byteOffset, dv.byteLength);
+          const fullJson = chunker.receiveBytesChunk(bytes);
+          if (!fullJson) return;
+          try {
+            handleIncomingPacket(JSON.parse(fullJson));
+          } catch (e) {
+            console.error('JSON parse error', e);
+          }
+        });
+
+        state.connState = 'connected';
+        state.errorMsg = '';
+        render();
+
+        setTimeout(() => sendPacket('HELLO', { name: state.nickname }), 180);
+        clearInterval(heartbeatId);
+        heartbeatId = setInterval(() => {
+          if (state.connState === 'connected') sendPacket('PING', { sentAt: Date.now() });
+        }, 4500);
+      } catch (err) {
+        disconnectBle(); // do not keep a half-open link that would block the next attempt
+        if (err && err.name !== 'NotFoundError') {
+          state.errorMsg = 'שגיאת חיבור Bluetooth: ' + (err.message || err);
+        }
+        render();
+      }
+    }
+
+    function disconnectBle() {
+      const device = bleDevice;
+      bleDevice = null;
+      try { if (device && device.gatt && device.gatt.connected) device.gatt.disconnect(); } catch (e) {}
+      cleanupBle('');
+    }
+
+    function cleanupBle(reason) {
+      clearInterval(heartbeatId);
+      rxChar = null; txChar = null; bleDevice = null;
+      state.connState = 'idle';
+      state.activeGame = null;
+      state.rttMs = null;
+      if (reason) state.errorMsg = reason;
+      render();
+    }
+
+    // =========================================================================
+    // 3. GAME ENGINES (GUEST ROLE — SYNCED 100% WITH REACT ANDROID APP)
+    // =========================================================================
+
+    // --- CONNECT 4 ---
+    function initConnect4(keepScores = null, starter = 1) {
+      state.c4 = {
+        board: Array.from({ length: 6 }, () => Array(7).fill(0)),
+        turn: starter,
+        starter,
+        winner: null,
+        winLine: [],
+        scores: keepScores || { me: 0, opp: 0 }
+      };
+    }
+    function checkC4Win(board) {
+      const dirs = [[0,1],[1,0],[1,1],[1,-1]];
+      for (let r = 0; r < 6; r++) {
+        for (let c = 0; c < 7; c++) {
+          const p = board[r][c];
+          if (!p) continue;
+          for (const [dr, dc] of dirs) {
+            const line = [[r, c]];
+            for (let s = 1; s < 4; s++) {
+              const nr = r + dr*s, nc = c + dc*s;
+              if (nr >= 0 && nr < 6 && nc >= 0 && nc < 7 && board[nr][nc] === p) line.push([nr, nc]);
+              else break;
+            }
+            if (line.length === 4) return { winner: p, line };
+          }
+        }
+      }
+      if (board[0].every(v => v !== 0)) return { winner: 'draw', line: [] };
+      return { winner: null, line: [] };
+    }
+    function dropC4(col, player) {
+      const g = state.c4;
+      if (!g) return;
+      let placed = -1;
+      for (let r = 5; r >= 0; r--) {
+        if (g.board[r][col] === 0) { g.board[r][col] = player; placed = r; break; }
+      }
+      if (placed === -1) return;
+      const res = checkC4Win(g.board);
+      if (res.winner) {
+        g.winner = res.winner; g.winLine = res.line;
+        if (res.winner === 2) g.scores.me++;
+        else if (res.winner === 1) g.scores.opp++;
+      } else {
+        g.turn = player === 1 ? 2 : 1;
+      }
+      render();
+    }
+
+    // --- BATTLESHIP 8x8 ---
+    const BS_SHIPS = [4, 3, 3, 2, 2];
+    function genFleet() {
+      const occ = new Set(), ships = [];
+      BS_SHIPS.forEach((len, id) => {
+        for (let t = 0; t < 300; t++) {
+          const h = Math.random() > 0.5;
+          const r = Math.floor(Math.random() * (h ? 8 : 9 - len));
+          const c = Math.floor(Math.random() * (h ? 9 - len : 8));
+          const cells = [];
+          let ok = true;
+          for (let i = 0; i < len; i++) {
+            const k = `${h ? r : r + i},${h ? c + i : c}`;
+            if (occ.has(k)) { ok = false; break; }
+            cells.push(k);
+          }
+          if (ok) { cells.forEach(k => occ.add(k)); ships.push({ id, cells }); break; }
+        }
+      });
+      return ships;
+    }
+    function initBattleship() {
+      state.bs = {
+        phase: 'setup',
+        myShips: genFleet(),
+        myReady: false,
+        oppReady: false,
+        isMyTurn: false, // host starts
+        tab: 'radar',
+        myShots: {},
+        oppShots: {},
+        sunkEnemy: 0,
+        winner: null,
+        awaiting: false,
+        log: 'מקם את הצי שלך ולחץ "מוכן לקרב"'
+      };
+    }
+    function checkBsStart() {
+      const g = state.bs;
+      if (g && g.myReady && g.oppReady && g.phase === 'setup') {
+        g.phase = 'battle';
+        g.tab = 'radar';
+        g.log = `הקרב התחיל! תור ${state.opponentName}`;
+      }
+    }
+
+    // --- WORD DUEL ---
+    const FINAL_MAP = { 'ך':'כ', 'ם':'מ', 'ן':'נ', 'ף':'פ', 'ץ':'צ' };
+    const KEY_ROWS = [
+      ['ק','ר','א','ט','ו','ן','ם','פ'],
+      ['ש','ד','ג','כ','ע','י','ח','ל','ך','ף'],
+      ['ז','ס','ב','ה','נ','מ','צ','ת','ץ']
+    ];
+    function initWordDuel(seedWord = '') {
+      state.wd = {
+        target: seedWord,
+        guesses: [],
+        current: '',
+        oppProgress: [],
+        winner: null,
+        myFailed: false,
+        oppFailed: false
+      };
+    }
+    function evalWord(guess, target) {
+      const g = [...guess].map(c => FINAL_MAP[c] || c);
+      const t = [...target].map(c => FINAL_MAP[c] || c);
+      const res = Array(5).fill('absent');
+      const rem = {};
+      for (let i = 0; i < 5; i++) {
+        if (g[i] === t[i]) res[i] = 'correct';
+        else rem[t[i]] = (rem[t[i]] || 0) + 1;
+      }
+      for (let i = 0; i < 5; i++) {
+        if (res[i] === 'correct') continue;
+        if (rem[g[i]] > 0) { res[i] = 'present'; rem[g[i]]--; }
+      }
+      return res;
+    }
+
+    // --- DIAG ---
+    function nowStr() { return new Date().toLocaleTimeString('he-IL', { hour12: false }); }
+    function pushDiag(dir, text) {
+      state.diagLogs.unshift({ dir, text, time: nowStr() });
+      if (state.diagLogs.length > 30) state.diagLogs.pop();
+    }
+
+    function openGameLocal(gameId) {
+      state.activeGame = gameId;
+      if (gameId === 'connect4') initConnect4();
+      else if (gameId === 'battleship') initBattleship();
+      else if (gameId === 'wordduel') initWordDuel('');
+      else if (gameId === 'diag') {
+        state.diagLogs = [{ dir: 'sys', text: 'מוכן לבדיקת BLE בין Bluefy (אייפון) לגלקסי.', time: nowStr() }];
+        state.diagRtt = null;
+      }
+      render();
+    }
+
+    // =========================================================================
+    // 4. INCOMING PACKET ROUTER
+    // =========================================================================
+    function handleIncomingPacket(packet) {
+      if (!packet || !packet.type) return;
+
+      if (packet.type === 'HELLO' && packet.payload && packet.payload.name) {
+        state.opponentName = packet.payload.name;
+        render(); return;
+      }
+      if (packet.type === 'PING') {
+        sendPacket('PONG', { sentAt: packet.payload && packet.payload.sentAt });
+        return;
+      }
+      if (packet.type === 'PONG' && packet.payload && packet.payload.sentAt) {
+        state.rttMs = Date.now() - packet.payload.sentAt;
+        // Touch only the pill: a full render would drop input focus and swallow taps
+        const pill = document.querySelector('.header .pill');
+        if (pill) pill.textContent = 'BLE ' + state.rttMs + 'ms';
+        return;
+      }
+      if (packet.type === 'SELECT_GAME' && packet.payload && packet.payload.gameId) {
+        openGameLocal(packet.payload.gameId);
+        return;
+      }
+      if (packet.type === 'EXIT_GAME') {
+        state.activeGame = null;
+        render(); return;
+      }
+
+      // DIAG
+      if (packet.type === 'DIAG_ECHO') {
+        const len = JSON.stringify(packet.payload || {}).length;
+        pushDiag('rx', `התקבל ECHO (${len} bytes): "${String((packet.payload && packet.payload.text) || '').slice(0,36)}"`);
+        sendPacket('DIAG_REPLY', { sentAt: packet.payload && packet.payload.sentAt, bytesReceived: len });
+        render(); return;
+      }
+      if (packet.type === 'DIAG_REPLY') {
+        const rtt = Date.now() - ((packet.payload && packet.payload.sentAt) || Date.now());
+        state.diagRtt = rtt;
+        pushDiag('rx', `PONG התקבל! RTT: ${rtt}ms (${packet.payload && packet.payload.bytesReceived} bytes אומתו)`);
+        render(); return;
+      }
+
+      // REMATCH
+      if (packet.type === 'REMATCH') {
+        if (state.activeGame === 'connect4' && state.c4) {
+          const ns = (packet.payload && packet.payload.starter) || (state.c4.starter === 1 ? 2 : 1);
+          initConnect4(state.c4.scores, ns);
+        } else if (state.activeGame === 'battleship') {
+          initBattleship();
+        } else if (state.activeGame === 'wordduel') {
+          initWordDuel((packet.payload && packet.payload.word) || DICTIONARY[0]);
+        }
+        render(); return;
+      }
+
+      // GAME_ACTION
+      if (packet.type === 'GAME_ACTION' && packet.payload) {
+        const p = packet.payload;
+
+        if (p.game === 'connect4' && typeof p.col === 'number') {
+          if (!state.c4) initConnect4();
+          dropC4(p.col, 1); // Host is player 1
+        } else if (p.game === 'battleship' && state.bs) {
+          const g = state.bs;
+          if (p.kind === 'READY') {
+            g.oppReady = true;
+            checkBsStart();
+          } else if (p.kind === 'FIRE') {
+            const k = `${p.r},${p.c}`;
+            const allCells = new Set(g.myShips.flatMap(s => s.cells));
+            const isHit = allCells.has(k);
+            g.oppShots[k] = isHit ? 'hit' : 'miss';
+            const hitShip = g.myShips.find(s => s.cells.includes(k));
+            const shipSunk = hitShip ? hitShip.cells.every(c => g.oppShots[c] === 'hit') : false;
+            const allSunk = g.myShips.every(s => s.cells.every(c => g.oppShots[c] === 'hit'));
+            sendPacket('GAME_ACTION', {
+              game: 'battleship', kind: 'RESULT', r: p.r, c: p.c,
+              hit: isHit, sunk: shipSunk, allSunk
+            });
+            if (allSunk) { g.winner = 'opp'; g.phase = 'over'; g.log = `הצי שלך הוטבע! ${state.opponentName} ניצח.`; }
+            else if (isHit) { g.log = shipSunk ? 'צוללת שלך הוטבעה! היריב יורה שוב.' : 'פגיעה בצי שלך! היריב מקבל תור נוסף.'; }
+            else { g.isMyTurn = true; g.log = 'היריב החטיא — תורך לתקוף!'; }
+          } else if (p.kind === 'RESULT') {
+            const k = `${p.r},${p.c}`;
+            g.awaiting = false;
+            g.myShots[k] = p.hit ? 'hit' : 'miss';
+            if (p.sunk) g.sunkEnemy++;
+            if (p.allSunk) { g.winner = 'me'; g.phase = 'over'; g.log = 'כל צי האויב הוטבע! ניצחון!'; }
+            else if (p.hit) { g.log = p.sunk ? 'בול פגיעה! הטבעת צוללת — ירה שוב!' : 'פגיעה! תורך שוב!'; }
+            else { g.isMyTurn = false; g.log = `החטאה. תור ${state.opponentName}...`; }
+          }
+          render();
+        } else if (p.game === 'wordduel') {
+          if (!state.wd) initWordDuel('');
+          const g = state.wd;
+          if (p.kind === 'WORD_SEED' && typeof p.word === 'string') {
+            g.target = p.word;
+          } else if (p.kind === 'GUESS_PROGRESS') {
+            g.oppProgress.push(p.states);
+            if (p.solved && !g.winner) g.winner = 'opp';
+            else if (p.failed) { g.oppFailed = true; if (g.myFailed) g.winner = 'draw'; }
+          }
+          render();
+        }
+      }
+    }
+
+    // =========================================================================
+    // 5. UI ACTIONS (EXPOSED TO WINDOW)
+    // =========================================================================
+    window.ui = {
+      setName(v) { state.nickname = v; localStorage.setItem('fd_name', v); },
+      connect: connectBluefy,
+      disconnect: disconnectBle,
+      launch(id) { openGameLocal(id); sendPacket('SELECT_GAME', { gameId: id }); },
+      exitGame() { state.activeGame = null; sendPacket('EXIT_GAME', {}); render(); },
+
+      c4Drop(col) {
+        const g = state.c4;
+        if (!g || g.winner || g.turn !== 2 || g.board[0][col] !== 0) return;
+        dropC4(col, 2);
+        sendPacket('GAME_ACTION', { game: 'connect4', col });
+      },
+      c4Rematch() {
+        const g = state.c4;
+        const ns = g.starter === 1 ? 2 : 1;
+        initConnect4(g.scores, ns);
+        sendPacket('REMATCH', { starter: ns });
+        render();
+      },
+
+      bsShuffle() { if (state.bs && !state.bs.myReady) { state.bs.myShips = genFleet(); render(); } },
+      bsReady() {
+        const g = state.bs; if (!g || g.myReady) return;
+        g.myReady = true;
+        g.log = g.oppReady ? 'מתחילים!' : `ממתין ש-${state.opponentName} יהיה מוכן...`;
+        checkBsStart();
+        sendPacket('GAME_ACTION', { game: 'battleship', kind: 'READY' });
+        render();
+      },
+      bsTab(t) { if (state.bs) { state.bs.tab = t; render(); } },
+      bsFire(r, c) {
+        const g = state.bs;
+        if (!g || g.phase !== 'battle' || !g.isMyTurn || g.awaiting) return;
+        const k = `${r},${c}`;
+        if (g.myShots[k]) return;
+        g.awaiting = true;
+        sendPacket('GAME_ACTION', { game: 'battleship', kind: 'FIRE', r, c });
+        render();
+      },
+      bsRematch() { initBattleship(); sendPacket('REMATCH', {}); render(); },
+
+      wdKey(k) {
+        const g = state.wd;
+        if (!g || g.winner || g.myFailed || !g.target || g.current.length >= 5) return;
+        g.current += k; render();
+      },
+      wdBack() {
+        const g = state.wd;
+        if (!g || g.winner || g.myFailed || !g.current.length) return;
+        g.current = g.current.slice(0, -1); render();
+      },
+      wdSubmit() {
+        const g = state.wd;
+        if (!g || g.winner || g.myFailed || !g.target || g.current.length !== 5) return;
+        const states = evalWord(g.current, g.target);
+        const solved = states.every(s => s === 'correct');
+        g.guesses.push({ word: g.current, states });
+        g.current = '';
+        const failed = !solved && g.guesses.length >= 6;
+        sendPacket('GAME_ACTION', { game: 'wordduel', kind: 'GUESS_PROGRESS', states, solved, failed });
+        if (solved) g.winner = 'me';
+        else if (failed) { g.myFailed = true; if (g.oppFailed) g.winner = 'draw'; }
+        render();
+      },
+      wdRematch() {
+        const w = DICTIONARY[Math.floor(Math.random() * DICTIONARY.length)];
+        initWordDuel(w);
+        sendPacket('REMATCH', { word: w });
+        render();
+      },
+
+      diagInput(v) { state.diagInput = v; },
+      diagSend() {
+        if (!state.diagInput.trim()) return;
+        pushDiag('tx', `שולח: "${state.diagInput}"`);
+        sendPacket('DIAG_ECHO', { text: state.diagInput, sentAt: Date.now() });
+        state.diagInput = '';
+        render();
+      },
+      diagStress() {
+        const big = 'BLE_CHUNK_TEST_'.repeat(65);
+        pushDiag('tx', `בדיקת Chunking: שולח ${big.length} bytes...`);
+        sendPacket('DIAG_ECHO', { text: big, sentAt: Date.now() });
+        render();
+      }
+    };
+
+    function esc(s) {
+      return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+    }
+
+    // =========================================================================
+    // 6. RENDER
+    // =========================================================================
+    function render() {
+      const root = document.getElementById('app');
+      const header = `
+        <header class="header">
+          <div class="brand">
+            <div class="logo">✈️</div>
+            <div>
+              <h1>FlightDuel</h1>
+              <small>מצב Bluefy (אייפון אורח · Web BLE)</small>
+            </div>
+          </div>
+          <span class="pill ${state.connState === 'connected' ? '' : 'off'}">
+            ${state.connState === 'connected' ? (state.rttMs !== null ? 'BLE ' + state.rttMs + 'ms' : 'BLE מחובר') : 'לא מחובר'}
+          </span>
+        </header>
+      `;
+
+      let body = '';
+
+      if (state.connState !== 'connected') {
+        const hasBle = !!navigator.bluetooth;
+        body = `
+          <div style="text-align:center; padding-top:8px;">
+            <div style="display:inline-block;padding:5px 12px;border-radius:999px;background:rgba(56,189,248,0.12);border:1px solid rgba(56,189,248,0.35);color:#7dd3fc;font-size:12px;font-weight:700;margin-bottom:10px;">
+              iPhone Bluefy ↔ Android Galaxy
+            </div>
+            <h2 style="margin:0;font-size:24px;font-weight:900;">הצטרפות לחדר ב-Bluetooth</h2>
+            <p style="margin:8px 0 0;color:var(--muted);font-size:13px;line-height:1.5;">
+              בקש מהחבר עם הגלקסי ללחוץ "פתח חדר משחק חדש", ואז לחץ כאן להתחבר ישירות בבלוטות׳.
+            </p>
+          </div>
+          ${!hasBle ? `<div class="alert">שים לב: בדפדפן הנוכחי אין Web Bluetooth. פתח את הקישור הזה באפליקציית <b>Bluefy – Web BLE Browser</b> באייפון (מעל HTTPS).</div>` : ''}
+          ${state.errorMsg ? `<div class="alert err">${esc(state.errorMsg)}</div>` : ''}
+          <div class="card">
+            <label style="display:block;font-size:12px;color:var(--muted);margin-bottom:6px;">הכינוי שלך במשחק</label>
+            <input value="${esc(state.nickname)}" maxlength="16" oninput="ui.setName(this.value)" />
+          </div>
+          <button class="btn-primary" onclick="ui.connect()" ${state.connState === 'connecting' ? 'disabled' : ''}>
+            ${state.connState === 'connecting' ? 'מחפש ומתחבר ב-Bluetooth...' : '🔵 חפש והתחבר לחדר קרוב'}
+          </button>
+          <div class="card" style="font-size:12px;color:var(--muted);line-height:1.6;">
+            <b style="color:#fff;">טיפ למצב טיסה:</b><br/>
+            אחרי שהעמוד נטען ב-Bluefy, אפשר להפעיל מצב טיסה ולהשאיר רק <b>Bluetooth דלוק</b> — כל המשחקים רצים 100% אופליין מתוך הדף הזה.
+          </div>
+        `;
+      } else if (!state.activeGame) {
+        body = `
+          <div class="card" style="border-color:rgba(16,185,129,0.4);display:flex;justify-content:space-between;align-items:center;">
+            <div>
+              <div style="font-size:12px;color:#34d399;font-weight:700;">מחובר בבלוטות׳ · ${esc(state.roomName)}</div>
+              <div style="font-size:17px;font-weight:800;margin-top:3px;">
+                ${esc(state.nickname)} <span style="color:#64748b;font-size:13px;">נגד</span> ${esc(state.opponentName)}
+              </div>
+            </div>
+            <button class="btn-danger" onclick="ui.disconnect()">נתק</button>
+          </div>
+
+          <div style="font-size:14px;font-weight:800;color:#cbd5e1;">בחר משחק לטיסה:</div>
+
+          <button class="game-item" onclick="ui.launch('battleship')">
+            <div class="game-icon" style="background:rgba(56,189,248,0.15);">🚢</div>
+            <div>
+              <div class="game-title">צוללות (Battleship 8×8)</div>
+              <div class="game-sub">לוח סודי לכל טלפון — הטבע את צי היריב</div>
+            </div>
+          </button>
+
+          <button class="game-item" onclick="ui.launch('connect4')">
+            <div class="game-icon" style="background:rgba(245,158,11,0.15);">🟡</div>
+            <div>
+              <div class="game-title">ארבע בשורה (Connect 4)</div>
+              <div class="game-sub">לוח 7×6 קלאסי עם ניקוד וסיבוב חוזר</div>
+            </div>
+          </button>
+
+          <button class="game-item" onclick="ui.launch('wordduel')">
+            <div class="game-icon" style="background:rgba(16,185,129,0.15);">🔤</div>
+            <div>
+              <div class="game-title">דואל מילים (Wordle תחרותי)</div>
+              <div class="game-sub">מרוץ פיצוח מילה סודית בעברית עם מילון אופליין</div>
+            </div>
+          </button>
+
+          <button class="game-item" style="background:#020617;" onclick="ui.launch('diag')">
+            <div class="game-icon" style="background:#1e293b;">📡</div>
+            <div>
+              <div class="game-title" style="font-size:14px;">בדיקת BLE Ping-Pong & MTU</div>
+              <div class="game-sub">אימות חיבור, זמן תגובה ופיצול חבילת 1KB</div>
+            </div>
+          </button>
+        `;
+      } else if (state.activeGame === 'connect4' && state.c4) {
+        const g = state.c4;
+        const isMyTurn = !g.winner && g.turn === 2;
+        const winSet = new Set(g.winLine.map(([r,c]) => `${r},${c}`));
+        const bannerCls = g.winner === 2 ? 'win' : g.winner === 1 ? 'lose' : isMyTurn ? 'my' : '';
+        const bannerTxt = g.winner === 'draw' ? 'תיקו! הלוח מלא.'
+          : g.winner === 2 ? '🏆 ניצחת את הסיבוב!'
+          : g.winner === 1 ? `${esc(state.opponentName)} ניצח את הסיבוב`
+          : isMyTurn ? `תורך לשחק (${esc(state.nickname)})` : `ממתין למהלך של ${esc(state.opponentName)}...`;
+
+        let colsHtml = '';
+        for (let c = 0; c < 7; c++) {
+          let cells = '';
+          for (let r = 0; r < 6; r++) {
+            const v = g.board[r][c];
+            const cls = (v === 1 ? 'p1' : v === 2 ? 'p2' : '') + (winSet.has(`${r},${c}`) ? ' win' : '');
+            cells += `<div class="c4-cell ${cls}"></div>`;
+          }
+          colsHtml += `<button class="c4-col" onclick="ui.c4Drop(${c})" ${!isMyTurn || g.board[0][c] !== 0 ? 'disabled' : ''}>${cells}</button>`;
+        }
+        body = `
+          <div class="topbar">
+            <button class="btn-secondary" onclick="ui.exitGame()">→ לובי</button>
+            <b>ארבע בשורה</b>
+            <span class="pill off">${g.scores.me} - ${g.scores.opp}</span>
+          </div>
+          <div class="banner ${bannerCls}">${bannerTxt}</div>
+          <div class="card"><div class="c4-grid">${colsHtml}</div></div>
+          ${g.winner ? `<button class="btn-primary" onclick="ui.c4Rematch()">🔄 סיבוב חוזר</button>` : ''}
+        `;
+      } else if (state.activeGame === 'battleship' && state.bs) {
+        const g = state.bs;
+        const myCells = new Set(g.myShips.flatMap(s => s.cells));
+        const bannerCls = g.winner === 'me' ? 'win' : g.winner === 'opp' ? 'lose' : (g.isMyTurn && g.phase === 'battle') ? 'my' : '';
+        let gridHtml = '';
+        for (let r = 0; r < 8; r++) {
+          for (let c = 0; c < 8; c++) {
+            const k = `${r},${c}`;
+            if (g.phase === 'setup' || g.tab === 'fleet') {
+              const sh = g.oppShots[k];
+              const cls = sh === 'hit' ? 'hit' : sh === 'miss' ? 'miss' : myCells.has(k) ? 'ship' : '';
+              gridHtml += `<div class="bs-cell ${cls}">${sh === 'hit' ? '✕' : sh === 'miss' ? '•' : ''}</div>`;
+            } else {
+              const sh = g.myShots[k];
+              const cls = sh === 'hit' ? 'hit' : sh === 'miss' ? 'miss' : '';
+              const dis = (!g.isMyTurn || !!sh || g.phase !== 'battle') ? 'disabled' : '';
+              gridHtml += `<button class="bs-cell ${cls}" onclick="ui.bsFire(${r},${c})" ${dis}>${sh === 'hit' ? '💥' : sh === 'miss' ? '•' : ''}</button>`;
+            }
+          }
+        }
+        body = `
+          <div class="topbar">
+            <button class="btn-secondary" onclick="ui.exitGame()">→ לובי</button>
+            <b>צוללות (8×8)</b>
+            <span class="pill off">הוטבעו ${g.sunkEnemy}/5</span>
+          </div>
+          <div class="banner ${bannerCls}">${esc(g.log)}</div>
+          ${g.phase !== 'setup' ? `
+            <div class="bs-tabs">
+              <button class="bs-tab ${g.tab === 'radar' ? 'active' : ''}" onclick="ui.bsTab('radar')">🎯 רדאר אויב</button>
+              <button class="bs-tab ${g.tab === 'fleet' ? 'active' : ''}" onclick="ui.bsTab('fleet')">🛡️ הצי שלי</button>
+            </div>` : ''}
+          <div class="card"><div class="bs-grid">${gridHtml}</div></div>
+          ${g.phase === 'setup' ? `
+            <div class="row">
+              <button class="btn-secondary" style="flex:1;" onclick="ui.bsShuffle()" ${g.myReady ? 'disabled' : ''}>🔀 ערבב צי</button>
+              <button class="btn-primary" style="flex:1;" onclick="ui.bsReady()" ${g.myReady ? 'disabled' : ''}>${g.myReady ? 'ממתין ליריב...' : 'מוכן לקרב!'}</button>
+            </div>` : ''}
+          ${g.phase === 'over' ? `<button class="btn-primary" onclick="ui.bsRematch()">🔄 קרב חוזר</button>` : ''}
+        `;
+      } else if (state.activeGame === 'wordduel' && state.wd) {
+        const g = state.wd;
+        const keyMap = {};
+        g.guesses.forEach(row => {
+          [...row.word].forEach((ch, idx) => {
+            const st = row.states[idx], ex = keyMap[ch];
+            if (st === 'correct' || (st === 'present' && ex !== 'correct') || !ex) keyMap[ch] = st;
+          });
+        });
+        let rowsHtml = '';
+        for (let r = 0; r < 6; r++) {
+          const sub = g.guesses[r];
+          const isCur = r === g.guesses.length && !g.winner && !g.myFailed;
+          let tiles = '';
+          for (let c = 0; c < 5; c++) {
+            const ch = sub ? sub.word[c] : isCur ? (g.current[c] || '') : '';
+            const st = sub ? sub.states[c] : (ch ? 'filled' : '');
+            tiles += `<div class="wd-tile ${st}">${esc(ch)}</div>`;
+          }
+          rowsHtml += `<div class="wd-row">${tiles}</div>`;
+        }
+        let kbHtml = KEY_ROWS.map(row => `<div class="kb-row">${row.map(k =>
+          `<button class="kb-key ${keyMap[k] || ''}" onclick="ui.wdKey('${k}')">${k}</button>`
+        ).join('')}</div>`).join('');
+
+        const oppDots = g.oppProgress.length === 0
+          ? '<span style="font-size:11px;color:#64748b;">טרם ניחש</span>'
+          : g.oppProgress.slice(-3).map(r => `<div class="mini-row">${r.map(s => `<span class="mini-dot ${s}"></span>`).join('')}</div>`).join('');
+
+        body = `
+          <div class="topbar">
+            <button class="btn-secondary" onclick="ui.exitGame()">→ לובי</button>
+            <b>דואל מילים (מרוץ!)</b>
+            <span class="pill off">${esc(state.opponentName)}: ${g.oppProgress.length}/6</span>
+          </div>
+          <div class="card" style="padding:10px 12px;display:flex;justify-content:space-between;align-items:center;">
+            <span style="font-size:12px;color:var(--muted);">התקדמות ${esc(state.opponentName)}:</span>
+            <div class="mini-dots">${oppDots}</div>
+          </div>
+          ${!g.target ? `<div class="banner">ממתין למילה מהמארח...</div>` : ''}
+          ${g.winner ? `
+            <div class="card" style="text-align:center;border-color:rgba(56,189,248,0.4);">
+              <div style="font-weight:800;margin-bottom:4px;">
+                ${g.winner === 'me' ? '🏆 פתרת ראשון! ניצחון!' : g.winner === 'opp' ? esc(state.opponentName) + ' פתר לפניך!' : 'תיקו!'}
+              </div>
+              <div style="font-size:13px;color:var(--muted);margin-bottom:10px;">המילה הייתה: <b style="color:var(--sky);">${esc(g.target)}</b></div>
+              <button class="btn-primary" style="padding:10px;" onclick="ui.wdRematch()">🔄 מילה חדשה</button>
+            </div>` : ''}
+          <div class="wd-rows">${rowsHtml}</div>
+          <div class="kb">
+            ${kbHtml}
+            <div class="row" style="margin-top:4px;">
+              <button class="btn-primary" style="padding:11px;flex:1;" onclick="ui.wdSubmit()" ${g.current.length !== 5 || !!g.winner || g.myFailed ? 'disabled' : ''}>שלח ניחוש</button>
+              <button class="btn-secondary" onclick="ui.wdBack()">⌫ מחק</button>
+            </div>
+          </div>
+        `;
+      } else if (state.activeGame === 'diag') {
+        body = `
+          <div class="topbar">
+            <button class="btn-secondary" onclick="ui.exitGame()">→ לובי</button>
+            <b>בדיקת BLE Ping-Pong</b>
+            <span class="pill">${state.diagRtt !== null ? state.diagRtt + 'ms' : '-- ms'}</span>
+          </div>
+          <div class="row">
+            <input value="${esc(state.diagInput)}" oninput="ui.diagInput(this.value)" placeholder="הודעת בדיקה לגלקסי..." />
+            <button class="btn-primary" style="width:auto;padding:11px 16px;" onclick="ui.diagSend()">שלח</button>
+          </div>
+          <button class="btn-secondary" style="width:100%;border:1px solid rgba(245,158,11,0.4);color:#fde68a;" onclick="ui.diagStress()">
+            ⚡ בדיקת פיצול חבילות (שלח 1KB מעל BLE)
+          </button>
+          <div class="log-box">
+            ${state.diagLogs.map(l => `<div class="log-line ${l.dir}">[${l.time}] ${esc(l.text)}</div>`).join('')}
+          </div>
+        `;
+      }
+
+      root.innerHTML = header + `<main class="main">${body}</main>`;
+    }
+
+    render();
+  </script>
+</body>
+</html>

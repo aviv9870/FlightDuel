@@ -1,0 +1,19 @@
+{
+  "name": "capacitor-ble-p2p",
+  "version": "1.0.0",
+  "description": "Cross-platform iOS <-> Android BLE GATT Server/Client P2P transport for FlightDuel",
+  "main": "dist/plugin.cjs.js",
+  "module": "dist/esm/index.js",
+  "types": "dist/esm/index.d.ts",
+  "capacitor": {
+    "ios": {
+      "src": "ios"
+    },
+    "android": {
+      "src": "android"
+    }
+  },
+  "peerDependencies": {
+    "@capacitor/core": "^6.0.0"
+  }
+}
