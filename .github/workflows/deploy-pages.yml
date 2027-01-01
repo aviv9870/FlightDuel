@@ -28,6 +28,7 @@ jobs:
         run: |
           mkdir _site
           cp public/bluefy.html _site/index.html
+          cp public/apple-touch-icon.png public/logo.svg _site/
 
       - uses: actions/configure-pages@v5
 

@@ -77,6 +77,15 @@ export class BleNativeTransport implements P2PTransport {
     await BleP2P.stopHosting();
   }
 
+  async lockPeer(): Promise<void> {
+    await BleP2P.lockPeer();
+  }
+
+  async kickPeer(): Promise<void> {
+    await BleP2P.kickPeer();
+    this.mtu = 20;
+  }
+
   async startScanning(onRoomFound: (room: DiscoveredRoom) => void): Promise<void> {
     await this.ensureListeners();
     this.roomHandler = onRoomFound;

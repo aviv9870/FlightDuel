@@ -25,7 +25,12 @@ export type PacketType =
   | 'GAME_ACTION'
   | 'REMATCH'
   | 'DIAG_ECHO'
-  | 'DIAG_REPLY';
+  | 'DIAG_REPLY'
+  | 'AUTH_REQUEST'
+  | 'AUTH_APPROVE'
+  | 'AUTH_REJECT'
+  | 'AUTH_OK'
+  | 'AUTH_FAIL';
 
 export interface GamePacket {
   type: PacketType;
@@ -40,6 +45,10 @@ export interface P2PTransport {
   requestPermissions(): Promise<boolean>;
   startHosting(roomCode: string, hostName: string): Promise<void>;
   stopHosting(): Promise<void>;
+  /** Host: accept only the current guest and stop advertising */
+  lockPeer(): Promise<void>;
+  /** Host: drop the current guest, keep the room open */
+  kickPeer(): Promise<void>;
   startScanning(onRoomFound: (room: DiscoveredRoom) => void): Promise<void>;
   stopScanning(): Promise<void>;
   connect(deviceId: string): Promise<void>;

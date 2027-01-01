@@ -26,6 +26,7 @@ jobs:
       - name: Install dependencies & build web bundle
         run: |
           npm install
+          npm test
           npm run build
 
       - name: Add Android platform & auto-register BLE P2P Plugin

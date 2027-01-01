@@ -26,6 +26,7 @@ export class BrowserMockTransport implements P2PTransport {
   private hostingRoomCode: string | null = null;
   private hostingName = '';
   private scanning = false;
+  private locked = false;
 
   private roomHandler: ((room: DiscoveredRoom) => void) | null = null;
   private msgHandlers = new Set<(packet: GamePacket) => void>();
@@ -51,9 +52,10 @@ export class BrowserMockTransport implements P2PTransport {
           break;
 
         case 'CONNECT_REQ':
-          if (this.hostingRoomCode) {
+          if (this.hostingRoomCode && this.remotePeerId && this.remotePeerId !== msg.from) {
+            this.post({ from: this.peerId, to: msg.from, kind: 'DISCONNECT' }); // room is taken
+          } else if (this.hostingRoomCode) {
             this.remotePeerId = msg.from;
-            this.clearAdvertiseTimer();
             this.post({ from: this.peerId, to: msg.from, kind: 'CONNECT_ACK' });
             this.emitState('connected');
           }
@@ -69,7 +71,7 @@ export class BrowserMockTransport implements P2PTransport {
         case 'DISCONNECT':
           if (this.remotePeerId === msg.from) {
             this.remotePeerId = null;
-            this.emitState('disconnected', 'peer_left');
+            this.emitState(this.hostingRoomCode && !this.locked ? 'hosting' : 'disconnected', 'peer_left');
           }
           break;
 
@@ -107,6 +109,7 @@ export class BrowserMockTransport implements P2PTransport {
 
   async startHosting(roomCode: string, hostName: string): Promise<void> {
     this.remotePeerId = null;
+    this.locked = false;
     this.hostingRoomCode = roomCode;
     this.hostingName = hostName;
     this.emitState('hosting');
@@ -129,6 +132,17 @@ export class BrowserMockTransport implements P2PTransport {
     this.clearAdvertiseTimer();
     this.hostingRoomCode = null;
     this.emitState('idle');
+  }
+
+  async lockPeer(): Promise<void> {
+    this.locked = true;
+    this.clearAdvertiseTimer();
+  }
+
+  async kickPeer(): Promise<void> {
+    if (this.remotePeerId) this.post({ from: this.peerId, to: this.remotePeerId, kind: 'DISCONNECT' });
+    this.remotePeerId = null;
+    this.emitState('hosting', 'peer_left');
   }
 
   async startScanning(onRoomFound: (room: DiscoveredRoom) => void): Promise<void> {

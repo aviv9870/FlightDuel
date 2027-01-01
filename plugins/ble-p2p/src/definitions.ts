@@ -20,6 +20,8 @@ export interface BleP2PPlugin {
   requestPermissions(): Promise<{ granted: boolean }>;
   startHosting(options: { serviceUuid: string; rxUuid: string; txUuid: string; roomCode: string }): Promise<void>;
   stopHosting(): Promise<void>;
+  lockPeer(): Promise<void>;
+  kickPeer(): Promise<void>;
   startScanning(options: { serviceUuid: string }): Promise<void>;
   stopScanning(): Promise<void>;
   connect(options: { deviceId: string; serviceUuid: string; rxUuid: string; txUuid: string }): Promise<{ mtu: number }>;

@@ -29,6 +29,8 @@ export class WebBluetoothTransport implements P2PTransport {
   }
 
   async stopHosting(): Promise<void> {}
+  async lockPeer(): Promise<void> {}
+  async kickPeer(): Promise<void> {}
 
   async startScanning(onRoomFound: (room: DiscoveredRoom) => void): Promise<void> {
     const bt = (navigator as any).bluetooth;
@@ -48,7 +50,6 @@ export class WebBluetoothTransport implements P2PTransport {
         hostName: rawName,
         lastSeen: Date.now()
       });
-      await this.connect();
     } catch (err: any) {
       this.emitState('idle');
       if (err?.name !== 'NotFoundError') throw err;
@@ -61,11 +62,13 @@ export class WebBluetoothTransport implements P2PTransport {
     if (!this.device) throw new Error('לא נבחר מכשיר');
     this.emitState('connecting');
 
-    this.device.addEventListener('gattserverdisconnected', () => {
+    const device = this.device;
+    device.addEventListener('gattserverdisconnected', () => {
+      if (!this.rxChar) return; // we hung up ourselves
       this.rxChar = null;
       this.txChar = null;
       this.emitState('disconnected', 'remote_disconnect');
-    });
+    }, { once: true });
 
     const server = await this.device.gatt.connect();
     const service = await server.getPrimaryService(SERVICE_UUID);
@@ -92,11 +95,11 @@ export class WebBluetoothTransport implements P2PTransport {
   }
 
   async disconnect(): Promise<void> {
+    this.rxChar = null;
+    this.txChar = null;
     try {
       if (this.device?.gatt?.connected) this.device.gatt.disconnect();
     } catch {}
-    this.rxChar = null;
-    this.txChar = null;
     this.emitState('disconnected', 'local_disconnect');
   }
 

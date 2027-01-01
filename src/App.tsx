@@ -1,31 +1,19 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
-import {
-  Activity,
-  Bluetooth,
-  Gamepad2,
-  Grid3X3,
-  Plane,
-  Radio,
-  Search,
-  Ship,
-  Type,
-  Unplug,
-  Volume2,
-  VolumeX,
-  WifiOff
-} from 'lucide-react';
+import { Activity, Bluetooth, Gamepad2, Radio, Search, Unplug, Volume2, VolumeX, WifiOff } from 'lucide-react';
 import { createTransport, type ConnectionRole, type ConnectionState, type DiscoveredRoom, type GamePacket } from './transport';
 import { audio } from './core/sound';
+import { CATALOG, ENGINES, GAME_IDS, GuestAuth, HostAuth, LOGO_SVG, randomDigits } from './shared';
 import { Connect4Game } from './games/Connect4Game';
 import { BattleshipGame } from './games/BattleshipGame';
 import { WordDuelGame } from './games/WordDuelGame';
 import { PingPongDiag } from './games/PingPongDiag';
+import { DuelGame } from './games/DuelGame';
 import type { GameId } from './games/types';
 
-function randomRoomCode() {
-  return String(Math.floor(1000 + Math.random() * 9000));
-}
+const Logo: React.FC<{ className: string }> = ({ className }) => (
+  <div className={`fd-logo ${className}`} dangerouslySetInnerHTML={{ __html: LOGO_SVG }} />
+);
 
 export default function App() {
   const transport = useMemo(() => createTransport(), []);
@@ -35,23 +23,39 @@ export default function App() {
   const [role, setRole] = useState<ConnectionRole>('host');
   const [roomCode, setRoomCode] = useState('');
   const [rooms, setRooms] = useState<DiscoveredRoom[]>([]);
-  const [opponentName, setOpponentName] = useState('יריב');
   const [activeGame, setActiveGame] = useState<GameId | null>(null);
   const [incomingPacket, setIncomingPacket] = useState<GamePacket | null>(null);
   const [muted, setMuted] = useState(true);
   const [rttMs, setRttMs] = useState<number | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [codeInput, setCodeInput] = useState('');
+  const [, redraw] = useReducer((n: number) => n + 1, 0);
+
+  // Pairing state lives in refs: packets can arrive faster than React renders
+  const hostAuth = useRef<HostAuth | null>(null);
+  const guestAuth = useRef<GuestAuth | null>(null);
+  const isPaired = () => hostAuth.current?.phase === 'locked' || guestAuth.current?.phase === 'in';
+  const paired = isPaired();
+  const opponentName = hostAuth.current?.peerName || guestAuth.current?.hostName || 'יריב';
 
   const seqRef = useRef(1);
-
+  const transmit = (type: GamePacket['type'], payload?: any) =>
+    transport.send({ type, payload, seq: seqRef.current++, ts: Date.now() });
   const sendPacket = (type: GamePacket['type'], payload?: any) => {
-    const packet: GamePacket = {
-      type,
-      payload,
-      seq: seqRef.current++,
-      ts: Date.now()
-    };
-    transport.send(packet).catch((err) => console.error('Send error:', err));
+    transmit(type, payload).catch((err) => console.error('Send error:', err));
+  };
+
+  /** Back to the landing screen; safe to call in any state */
+  const leave = (error: string | null = null) => {
+    hostAuth.current?.dispose();
+    hostAuth.current = null;
+    guestAuth.current = null;
+    setActiveGame(null);
+    setIncomingPacket(null);
+    setRttMs(null);
+    setRooms([]);
+    setErrorMsg(error);
+    void transport.disconnect().catch(() => {}).then(() => setConnState('idle'));
   };
 
   useEffect(() => {
@@ -61,63 +65,58 @@ export default function App() {
   useEffect(() => {
     const unsubState = transport.onStateChange((st, reason) => {
       setConnState(st);
-      if (st === 'connected') {
-        setErrorMsg(null);
-        // Send HELLO handshake
-        setTimeout(() => {
-          sendPacket('HELLO', { name: nickname });
-        }, 150);
-      } else if (st === 'disconnected') {
-        setActiveGame(null);
-        setIncomingPacket(null);
-        setRttMs(null);
-        if (reason && reason !== 'local_disconnect' && reason !== 'user_disconnect') {
-          setErrorMsg('החיבור נותק. ודא שהבלוטות׳ פתוח ושני המכשירים קרובים.');
+      if (st === 'connected') hostAuth.current?.peerConnected();
+      else if (st === 'hosting') hostAuth.current?.peerLeft();
+      else if (st === 'disconnected') {
+        if (guestAuth.current && !isPaired()) guestAuth.current.lost();
+        else if (guestAuth.current || hostAuth.current) {
+          leave(
+            reason?.startsWith('advertise_error') || reason?.startsWith('service_error')
+              ? `לא ניתן לפתוח חדר (${reason}). כבה והדלק את ה-Bluetooth ונסה שוב.`
+              : 'החיבור נותק. ודא שהבלוטות׳ פתוח ושני המכשירים קרובים.'
+          );
         }
       }
     });
 
     const unsubMsg = transport.onMessage((packet) => {
-      if (packet.type === 'HELLO' && packet.payload?.name) {
-        setOpponentName(packet.payload.name);
+      const { type, payload } = packet;
+      if (type.startsWith('AUTH_')) {
+        void (hostAuth.current || guestAuth.current)?.receive(type, payload);
         return;
       }
-      if (packet.type === 'PING') {
-        sendPacket('PONG', { sentAt: packet.payload?.sentAt });
-        return;
-      }
-      if (packet.type === 'PONG' && packet.payload?.sentAt) {
-        setRttMs(Date.now() - packet.payload.sentAt);
-        return;
-      }
-      if (packet.type === 'SELECT_GAME' && packet.payload?.gameId) {
-        setIncomingPacket(null); // a new game must not replay the previous game's last packet
-        setActiveGame(packet.payload.gameId);
-        return;
-      }
-      if (packet.type === 'EXIT_GAME') {
+      if (!isPaired()) return; // nothing but pairing is accepted before both players approved
+      if (type === 'PING') {
+        sendPacket('PONG', { sentAt: payload?.sentAt });
+      } else if (type === 'PONG') {
+        if (payload?.sentAt) setRttMs(Date.now() - payload.sentAt);
+      } else if (type === 'SELECT_GAME') {
+        if (!GAME_IDS.includes(payload?.gameId)) return;
+        flushSync(() => {
+          setIncomingPacket(null); // a new game must not replay the previous game's last packet
+          setActiveGame(payload.gameId);
+        });
+      } else if (type === 'EXIT_GAME') {
         setIncomingPacket(null);
         setActiveGame(null);
-        return;
+      } else {
+        // Render each packet on its own: batching would drop all but the last of a quick burst
+        flushSync(() => setIncomingPacket(packet));
       }
-      // Render each packet on its own: batching would drop all but the last of a quick burst
-      flushSync(() => setIncomingPacket(packet));
     });
 
     return () => {
       unsubState();
       unsubMsg();
     };
-  }, [transport, nickname]);
+  }, [transport]);
 
-  // Heartbeat every 4s while connected
+  // Heartbeat every 4s while playing
   useEffect(() => {
-    if (connState !== 'connected') return;
-    const id = window.setInterval(() => {
-      sendPacket('PING', { sentAt: Date.now() });
-    }, 4000);
+    if (!paired) return;
+    const id = window.setInterval(() => sendPacket('PING', { sentAt: Date.now() }), 4000);
     return () => window.clearInterval(id);
-  }, [connState]);
+  }, [paired]);
 
   const toggleMute = () => {
     const next = !muted;
@@ -125,11 +124,10 @@ export default function App() {
     audio.muted = next;
   };
 
-  // e.g. Bluetooth is off (common right after enabling airplane mode) or the handshake failed
-  const handleTransportError = (err: unknown) => {
+  // e.g. Bluetooth is off (common right after enabling airplane mode)
+  const transportError = (err: unknown) => {
     const msg = err instanceof Error ? err.message : String(err);
-    setConnState('idle');
-    setErrorMsg(
+    leave(
       msg.includes('Bluetooth is disabled')
         ? 'ה-Bluetooth כבוי. הפעל אותו (גם במצב טיסה) ונסה שוב.'
         : `שגיאת Bluetooth: ${msg}`
@@ -138,58 +136,78 @@ export default function App() {
 
   const handleStartHosting = async () => {
     setErrorMsg(null);
-    const ok = await transport.requestPermissions();
-    if (!ok) {
-      setErrorMsg('נדרשת הרשאת Bluetooth כדי לפתוח חדר.');
-      return;
-    }
-    const code = randomRoomCode();
-    setRole('host');
-    setRoomCode(code);
     try {
+      if (!(await transport.requestPermissions())) {
+        setErrorMsg('נדרשת הרשאת Bluetooth כדי לפתוח חדר.');
+        return;
+      }
+      const code = randomDigits();
+      const auth: HostAuth = new HostAuth(code, nickname, {
+        send: transmit,
+        kick: () => transport.kickPeer(),
+        lock: () => transport.lockPeer(),
+        changed: () => {
+          if (hostAuth.current !== auth) return;
+          if (auth.phase === 'closed') leave('החדר נסגר אחרי 4 קודים שגויים. פתח חדר חדש.');
+          else if (auth.phase === 'ask') audio.win();
+          redraw();
+        }
+      });
+      hostAuth.current = auth;
+      setRole('host');
+      setRoomCode(code);
       await transport.startHosting(code, nickname);
     } catch (err) {
-      handleTransportError(err);
+      transportError(err);
     }
   };
 
   const handleStartScanning = async () => {
     setErrorMsg(null);
-    const ok = await transport.requestPermissions();
-    if (!ok) {
-      setErrorMsg('נדרשת הרשאת Bluetooth כדי לסרוק חדרים.');
-      return;
-    }
     setRole('guest');
     setRooms([]);
     try {
+      if (!(await transport.requestPermissions())) {
+        setErrorMsg('נדרשת הרשאת Bluetooth כדי לסרוק חדרים.');
+        return;
+      }
       await transport.startScanning((room) => {
-      setRooms((prev) => {
-        const exists = prev.find((r) => r.deviceId === room.deviceId);
-        if (exists) return prev.map((r) => (r.deviceId === room.deviceId ? room : r));
-        return [...prev, room];
-      });
+        if (transport.mode === 'web-ble') return handleJoinRoom(room); // already picked in the browser's dialog
+        setRooms((prev) =>
+          prev.some((r) => r.deviceId === room.deviceId)
+            ? prev.map((r) => (r.deviceId === room.deviceId ? room : r))
+            : [...prev, room]
+        );
       });
     } catch (err) {
-      handleTransportError(err);
+      transportError(err);
     }
   };
 
-  const handleJoinRoom = async (room: DiscoveredRoom) => {
+  /** The link itself opens only once a code was typed, so an idle guest never blocks the room */
+  const handleJoinRoom = (room: DiscoveredRoom) => {
     setRoomCode(room.roomCode);
-    try {
-      await transport.connect(room.deviceId);
-    } catch (err) {
-      await transport.disconnect().catch(() => {});
-      handleTransportError(err);
-    }
+    setCodeInput('');
+    void transport.stopScanning().catch(() => {});
+    const auth: GuestAuth = new GuestAuth(nickname, {
+      connect: () => transport.connect(room.deviceId),
+      send: transmit,
+      drop: () => transport.disconnect(),
+      changed: () => {
+        if (guestAuth.current !== auth) return;
+        if (auth.phase === 'confirm') audio.win();
+        else if (auth.phase === 'in') setRoomCode(auth.code);
+        redraw();
+      }
+    });
+    guestAuth.current = auth;
+    redraw();
   };
 
-  const handleCancelOrDisconnect = async () => {
-    await transport.disconnect();
-    setConnState('idle');
-    setActiveGame(null);
-    setRooms([]);
+  const cancelJoin = async () => {
+    const auth = guestAuth.current;
+    await auth?.cancel();
+    if (guestAuth.current === auth) leave();
   };
 
   const launchGame = (gameId: GameId) => {
@@ -205,14 +223,16 @@ export default function App() {
     sendPacket('EXIT_GAME', {});
   };
 
+  const host = hostAuth.current;
+  const guest = guestAuth.current;
+  const gameProps = { role, myName: nickname, opponentName, sendPacket, incomingPacket, onBackToHub: exitGame };
+
   return (
     <div className="min-h-screen bg-[#090d16] text-slate-100 flex flex-col">
       {/* Top Flight Status Bar */}
       <header className="px-4 py-3 border-b border-slate-800/80 bg-slate-950/70 backdrop-blur flex items-center justify-between">
         <div className="flex items-center gap-2.5">
-          <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-sky-500 to-indigo-600 flex items-center justify-center shadow-lg shadow-sky-500/20">
-            <Plane className="w-5 h-5 text-white" />
-          </div>
+          <Logo className="w-10 h-10" />
           <div>
             <h1 className="font-black text-base leading-none tracking-tight">FlightDuel</h1>
             <div className="flex items-center gap-1.5 mt-1 text-[11px] text-slate-400">
@@ -223,7 +243,7 @@ export default function App() {
         </div>
 
         <div className="flex items-center gap-2">
-          {connState === 'connected' && (
+          {paired && (
             <span className="text-[11px] font-mono bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 px-2.5 py-1 rounded-full flex items-center gap-1">
               <Bluetooth className="w-3 h-3" /> {rttMs !== null ? `${rttMs}ms` : 'מחובר'}
             </span>
@@ -240,50 +260,15 @@ export default function App() {
 
       {/* Main Content */}
       <main className="flex-1 flex flex-col">
-        {activeGame && connState === 'connected' ? (
+        {activeGame && paired ? (
           <>
-            {activeGame === 'connect4' && (
-              <Connect4Game
-                role={role}
-                myName={nickname}
-                opponentName={opponentName}
-                sendPacket={sendPacket}
-                incomingPacket={incomingPacket}
-                onBackToHub={exitGame}
-              />
-            )}
-            {activeGame === 'battleship' && (
-              <BattleshipGame
-                role={role}
-                myName={nickname}
-                opponentName={opponentName}
-                sendPacket={sendPacket}
-                incomingPacket={incomingPacket}
-                onBackToHub={exitGame}
-              />
-            )}
-            {activeGame === 'wordduel' && (
-              <WordDuelGame
-                role={role}
-                myName={nickname}
-                opponentName={opponentName}
-                sendPacket={sendPacket}
-                incomingPacket={incomingPacket}
-                onBackToHub={exitGame}
-              />
-            )}
-            {activeGame === 'diag' && (
-              <PingPongDiag
-                role={role}
-                myName={nickname}
-                opponentName={opponentName}
-                sendPacket={sendPacket}
-                incomingPacket={incomingPacket}
-                onBackToHub={exitGame}
-              />
-            )}
+            {activeGame === 'connect4' && <Connect4Game {...gameProps} />}
+            {activeGame === 'battleship' && <BattleshipGame {...gameProps} />}
+            {activeGame === 'wordduel' && <WordDuelGame {...gameProps} />}
+            {activeGame === 'diag' && <PingPongDiag {...gameProps} />}
+            {ENGINES[activeGame] && <DuelGame key={activeGame} gameId={activeGame} {...gameProps} />}
           </>
-        ) : connState === 'connected' ? (
+        ) : paired ? (
           /* GAME HUB LOBBY */
           <div className="max-w-md mx-auto w-full px-4 py-6 flex flex-col gap-4">
             <div className="bg-slate-900 border border-emerald-500/30 rounded-3xl p-4 flex items-center justify-between">
@@ -294,7 +279,7 @@ export default function App() {
                 </div>
               </div>
               <button
-                onClick={handleCancelOrDisconnect}
+                onClick={() => leave()}
                 className="p-2.5 rounded-xl bg-rose-500/15 text-rose-400 hover:bg-rose-500/25"
                 title="התנתק"
               >
@@ -302,48 +287,26 @@ export default function App() {
               </button>
             </div>
 
-            <div className="text-sm font-bold text-slate-300 mt-1">בחר משחק לטיסה:</div>
+            {CATALOG.map((group) => (
+              <section key={group.title}>
+                <h2 className="text-sm font-black text-amber-300 mb-2">{group.title}</h2>
+                <div className="grid grid-cols-2 gap-2.5">
+                  {group.games.map((g) => (
+                    <button
+                      key={g.id}
+                      onClick={() => launchGame(g.id as GameId)}
+                      className="text-right p-3.5 rounded-2xl bg-slate-900 border border-slate-800 hover:border-sky-500/50 active:scale-[0.98] transition"
+                    >
+                      <div className="text-2xl mb-1.5">{g.icon}</div>
+                      <div className="font-bold text-sm">{g.name}</div>
+                      <div className="text-[11px] leading-snug text-slate-400 mt-0.5">{g.sub}</div>
+                    </button>
+                  ))}
+                </div>
+              </section>
+            ))}
 
-            <div className="grid grid-cols-1 gap-3">
-              <button
-                onClick={() => launchGame('battleship')}
-                className="text-right p-4 rounded-3xl bg-slate-900 border border-slate-800 hover:border-sky-500/50 transition flex items-center gap-4"
-              >
-                <div className="w-12 h-12 rounded-2xl bg-sky-500/15 text-sky-400 flex items-center justify-center shrink-0">
-                  <Ship className="w-6 h-6" />
-                </div>
-                <div>
-                  <div className="font-bold text-base">צוללות (Battleship)</div>
-                  <div className="text-xs text-slate-400 mt-0.5">לוח 8×8 סודי לכל טלפון — הטבע את צי היריב</div>
-                </div>
-              </button>
-
-              <button
-                onClick={() => launchGame('connect4')}
-                className="text-right p-4 rounded-3xl bg-slate-900 border border-slate-800 hover:border-amber-500/50 transition flex items-center gap-4"
-              >
-                <div className="w-12 h-12 rounded-2xl bg-amber-500/15 text-amber-400 flex items-center justify-center shrink-0">
-                  <Grid3X3 className="w-6 h-6" />
-                </div>
-                <div>
-                  <div className="font-bold text-base">ארבע בשורה</div>
-                  <div className="text-xs text-slate-400 mt-0.5">מהיר, קלאסי וממכר לטיסות קצרות וארוכות</div>
-                </div>
-              </button>
-
-              <button
-                onClick={() => launchGame('wordduel')}
-                className="text-right p-4 rounded-3xl bg-slate-900 border border-slate-800 hover:border-emerald-500/50 transition flex items-center gap-4"
-              >
-                <div className="w-12 h-12 rounded-2xl bg-emerald-500/15 text-emerald-400 flex items-center justify-center shrink-0">
-                  <Type className="w-6 h-6" />
-                </div>
-                <div>
-                  <div className="font-bold text-base">דואל מילים (Wordle תחרותי)</div>
-                  <div className="text-xs text-slate-400 mt-0.5">מי פותר ראשון את המילה הסודית בעברית? מילון מובנה</div>
-                </div>
-              </button>
-
+            <div className="grid grid-cols-1">
               <button
                 onClick={() => launchGame('diag')}
                 className="text-right p-3.5 rounded-2xl bg-slate-950 border border-slate-800 hover:border-slate-600 transition flex items-center gap-3 mt-2"
@@ -360,6 +323,7 @@ export default function App() {
           /* CONNECTION LANDING SCREEN */
           <div className="max-w-md mx-auto w-full px-4 py-8 flex flex-col gap-5">
             <div className="text-center">
+              <Logo className="w-28 h-28 mx-auto mb-4" />
               <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-sky-500/10 border border-sky-500/30 text-sky-300 text-xs font-semibold mb-3">
                 <Gamepad2 className="w-3.5 h-3.5" /> 1v1 ישיר בין טלפונים · עובד במצב טיסה
               </div>
@@ -375,7 +339,7 @@ export default function App() {
               </div>
             )}
 
-            <div className="bg-slate-900 border border-slate-800 rounded-3xl p-4">
+            {!host && !guest && <div className="bg-slate-900 border border-slate-800 rounded-3xl p-4">
               <label className="text-xs text-slate-400 block mb-1.5">הכינוי שלך במשחק</label>
               <input
                 value={nickname}
@@ -383,9 +347,78 @@ export default function App() {
                 maxLength={16}
                 className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3.5 py-2.5 text-sm font-semibold focus:outline-none focus:border-sky-400"
               />
-            </div>
+            </div>}
 
-            {connState === 'idle' || connState === 'disconnected' ? (
+            {guest ? (
+              <div className="bg-slate-900 border border-sky-500/40 rounded-3xl p-6 text-center flex flex-col gap-4">
+                {guest.phase === 'confirm' ? (
+                  <>
+                    <div className="text-lg font-black">
+                      נמצא חדר #{guest.code} של {guest.hostName} — אשר כניסה למשחק
+                    </div>
+                    <button onClick={() => guest.accept()} className="py-3.5 rounded-2xl bg-emerald-500 text-slate-950 font-black">
+                      אשר והתחל
+                    </button>
+                  </>
+                ) : guest.phase === 'code' ? (
+                  <form
+                    className="flex flex-col gap-4"
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      void guest.submit(codeInput);
+                    }}
+                  >
+                    <label className="font-bold" htmlFor="room-code">הקלד את קוד החדר שמופיע אצל המארח</label>
+                    <input
+                      id="room-code"
+                      value={codeInput}
+                      onChange={(e) => setCodeInput(e.target.value.replace(/\D/g, '').slice(0, 4))}
+                      inputMode="numeric"
+                      autoComplete="off"
+                      autoFocus
+                      dir="ltr"
+                      className="w-full text-center text-4xl font-mono font-black tracking-[0.4em] bg-slate-950 border border-slate-700 rounded-2xl py-3 focus:outline-none focus:border-sky-400"
+                    />
+                    {guest.error && <div className="text-sm text-rose-300">{guest.error}</div>}
+                    <button
+                      type="submit"
+                      disabled={codeInput.length !== 4}
+                      className="py-3.5 rounded-2xl bg-sky-500 text-slate-950 font-black disabled:opacity-40"
+                    >
+                      שלח בקשת הצטרפות
+                    </button>
+                  </form>
+                ) : (
+                  <div className="font-bold text-sky-300 py-4">
+                    {guest.phase === 'connecting' ? 'מתחבר לחדר...' : 'הקוד נשלח. ממתין לאישור המארח...'}
+                  </div>
+                )}
+                <button onClick={cancelJoin} className="py-2.5 rounded-xl bg-slate-800 text-slate-300 text-sm font-semibold">
+                  ביטול
+                </button>
+              </div>
+            ) : host?.phase === 'ask' ? (
+              <div role="alertdialog" className="bg-slate-900 border-2 border-amber-400 rounded-3xl p-6 text-center shadow-2xl shadow-amber-500/20">
+                <div className="text-xl font-black mb-5">
+                  {host.peerName} מבקש להצטרף לחדר #{roomCode}
+                </div>
+                <div className="grid grid-cols-2 gap-3">
+                  <button onClick={() => host.approve()} className="py-3.5 rounded-2xl bg-emerald-500 text-slate-950 font-black">
+                    אשר יריב
+                  </button>
+                  <button onClick={() => host.reject()} className="py-3.5 rounded-2xl bg-rose-500/20 border border-rose-500/50 text-rose-200 font-black">
+                    דחה
+                  </button>
+                </div>
+              </div>
+            ) : host?.phase === 'wait' ? (
+              <div className="bg-slate-900 border border-amber-400/50 rounded-3xl p-6 text-center">
+                <div className="font-bold mb-4">אישרת את {host.peerName}. ממתין לאישור האחרון מהצד השני...</div>
+                <button onClick={() => host.reject()} className="px-5 py-2.5 rounded-xl bg-slate-800 text-slate-300 text-sm font-semibold">
+                  ביטול
+                </button>
+              </div>
+            ) : !host && (connState === 'idle' || connState === 'disconnected') ? (
               <div className="grid grid-cols-1 gap-3">
                 {transport.canHost && (
                   <button
@@ -402,13 +435,14 @@ export default function App() {
                   <Search className="w-5 h-5 text-sky-400" /> הצטרף לחדר קרוב
                 </button>
               </div>
-            ) : connState === 'hosting' ? (
+            ) : host ? (
               <div className="bg-slate-900 border border-sky-500/40 rounded-3xl p-6 text-center">
                 <div className="text-xs text-sky-300 font-semibold mb-1">משדר ב-Bluetooth... ממתין לשחקן שני</div>
                 <div className="text-5xl font-black tracking-widest font-mono text-white my-3">{roomCode}</div>
-                <p className="text-xs text-slate-400 mb-5">בקש מהחבר ללחוץ "הצטרף לחדר קרוב" ולבחור בקוד הזה</p>
+                <p className="text-xs text-slate-400 mb-5">בקש מהחבר לבחור את החדר ולהקליד את הקוד הזה. אחר כך תאשר אותו כאן.</p>
+                {host.fails > 0 && <p className="text-xs text-rose-300 -mt-3 mb-5">קודים שגויים: {host.fails} מתוך 4</p>}
                 <button
-                  onClick={handleCancelOrDisconnect}
+                  onClick={() => leave()}
                   className="px-5 py-2.5 rounded-xl bg-slate-800 text-slate-300 text-sm font-semibold"
                 >
                   ביטול
@@ -420,7 +454,7 @@ export default function App() {
                   <span className="text-sm font-bold text-sky-300">
                     {connState === 'connecting' ? 'מתחבר לחדר...' : 'סורק חדרים קרובים...'}
                   </span>
-                  <button onClick={handleCancelOrDisconnect} className="text-xs text-slate-400 hover:text-white">
+                  <button onClick={() => leave()} className="text-xs text-slate-400 hover:text-white">
                     ביטול
                   </button>
                 </div>

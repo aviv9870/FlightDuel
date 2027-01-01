@@ -1,11 +1,13 @@
 {
   "name": "flight-duel-p2p",
   "private": true,
-  "version": "1.0.0",
+  "version": "2.0.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "tsc && vite build",
+    "sync:bluefy": "node scripts/sync-bluefy.mjs",
+    "test": "node scripts/sync-bluefy.mjs --check && node scripts/test-duels.mjs",
+    "build": "node scripts/sync-bluefy.mjs && tsc && vite build",
     "preview": "vite preview",
     "cap:sync": "npm run build && npx cap sync",
     "android:prepare": "npm run build && npx cap add android && node setup-android.mjs && npx cap sync android"
@@ -25,6 +27,7 @@
     "@types/react-dom": "^18.3.1",
     "@vitejs/plugin-react": "^4.3.3",
     "autoprefixer": "^10.4.20",
+    "esbuild": "^0.21.5",
     "postcss": "^8.4.47",
     "tailwindcss": "^3.4.14",
     "typescript": "^5.6.3",

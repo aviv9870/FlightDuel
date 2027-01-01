@@ -9,6 +9,8 @@ export class BleP2PWeb extends WebPlugin implements BleP2PPlugin {
     throw this.unimplemented('Use BrowserMockTransport on web.');
   }
   async stopHosting(): Promise<void> {}
+  async lockPeer(): Promise<void> {}
+  async kickPeer(): Promise<void> {}
   async startScanning(): Promise<void> {
     throw this.unimplemented('Use BrowserMockTransport on web.');
   }

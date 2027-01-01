@@ -43,7 +43,8 @@ class BleP2PPlugin : Plugin() {
     private var gattServer: BluetoothGattServer? = null
     private var advertiser: BluetoothLeAdvertiser? = null
     private var txCharacteristic: BluetoothGattCharacteristic? = null
-    private var subscribedDevice: BluetoothDevice? = null
+    private var subscribedDevice: BluetoothDevice? = null // the one phone we talk to: first a candidate, then locked
+    private var lockedPeerId: String? = null
     private var hostNegotiatedMtu = 20
     private var hostName = ""
     private var originalAdapterName: String? = null
@@ -117,6 +118,7 @@ class BleP2PPlugin : Plugin() {
         cleanupAll()
         isHostMode = true
         hostNegotiatedMtu = 20
+        lockedPeerId = null
         serviceUuid = UUID.fromString(sUuid)
         rxUuid = UUID.fromString(rUuid)
         txUuid = UUID.fromString(tUuid)
@@ -182,6 +184,7 @@ class BleP2PPlugin : Plugin() {
 
     @SuppressLint("MissingPermission")
     private fun startAdvertising(includeName: Boolean) {
+        try { advertiser?.stopAdvertising(advertiseCallback) } catch (_: Exception) {}
         val settings = AdvertiseSettings.Builder()
             .setAdvertiseMode(AdvertiseSettings.ADVERTISE_MODE_LOW_LATENCY)
             .setConnectable(true)
@@ -211,8 +214,48 @@ class BleP2PPlugin : Plugin() {
         call.resolve()
     }
 
+    /** Both players approved: only this phone may talk to us from now on, and the room disappears from scans. */
+    @SuppressLint("MissingPermission")
+    @PluginMethod
+    fun lockPeer(call: PluginCall) {
+        val peer = subscribedDevice ?: return call.reject("No guest connected")
+        lockedPeerId = peer.address
+        try { advertiser?.stopAdvertising(advertiseCallback) } catch (_: Exception) {}
+        call.resolve()
+    }
+
+    /** Drops the current candidate and keeps the room open for another attempt. */
+    @SuppressLint("MissingPermission")
+    @PluginMethod
+    fun kickPeer(call: PluginCall) {
+        val peer = subscribedDevice
+        subscribedDevice = null
+        lockedPeerId = null
+        finishSend("Guest removed")
+        if (peer != null) dropDevice(peer)
+        reopenRoom()
+        call.resolve()
+    }
+
+    @SuppressLint("MissingPermission")
+    private fun dropDevice(device: BluetoothDevice) {
+        try {
+            // cancelConnection only closes links this server also registered for
+            gattServer?.connect(device, false)
+            gattServer?.cancelConnection(device)
+        } catch (_: Exception) {}
+    }
+
+    private fun reopenRoom() {
+        val server = gattServer ?: return
+        hostNegotiatedMtu = 20
+        notifyState("hosting", "peer_left")
+        mainHandler.post { advertiseWhenNameReady(server, 20) }
+    }
+
     private val advertiseCallback = object : AdvertiseCallback() {
         override fun onStartFailure(errorCode: Int) {
+            if (errorCode == ADVERTISE_FAILED_ALREADY_STARTED) return
             notifyState("disconnected", "advertise_error_$errorCode")
         }
     }
@@ -259,11 +302,13 @@ class BleP2PPlugin : Plugin() {
             if (newState == BluetoothProfile.STATE_DISCONNECTED && device.address == subscribedDevice?.address) {
                 subscribedDevice = null
                 finishSend("Guest disconnected")
-                notifyState("disconnected", "guest_disconnected")
+                if (lockedPeerId != null) notifyState("disconnected", "guest_disconnected") else reopenRoom()
             }
         }
 
         override fun onMtuChanged(device: BluetoothDevice, mtu: Int) {
+            val current = subscribedDevice
+            if (current != null && current.address != device.address) return
             hostNegotiatedMtu = maxOf(20, minOf(mtu - 3, 240))
             notifyListeners("mtuChanged", JSObject().put("mtu", hostNegotiatedMtu))
         }
@@ -278,17 +323,27 @@ class BleP2PPlugin : Plugin() {
             value: ByteArray?
         ) {
             if (descriptor.uuid == CCCD_UUID) {
+                val current = subscribedDevice
+                if (current != null && current.address != device.address) {
+                    // Another phone while a guest is being approved or already locked in
+                    if (responseNeeded) {
+                        gattServer?.sendResponse(device, requestId, BluetoothGatt.GATT_WRITE_NOT_PERMITTED, 0, null)
+                    }
+                    dropDevice(device)
+                    return
+                }
                 if (responseNeeded) {
                     gattServer?.sendResponse(device, requestId, BluetoothGatt.GATT_SUCCESS, 0, null)
                 }
                 if (value != null && value.contentEquals(BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE)) {
+                    if (current != null) return // repeated subscription of the same phone
                     subscribedDevice = device
-                    advertiser?.stopAdvertising(advertiseCallback)
                     notifyListeners("mtuChanged", JSObject().put("mtu", hostNegotiatedMtu))
                     notifyState("connected")
-                } else {
+                } else if (current != null) {
                     subscribedDevice = null
-                    notifyState("disconnected", "guest_unsubscribed")
+                    finishSend("Guest unsubscribed")
+                    if (lockedPeerId != null) notifyState("disconnected", "guest_unsubscribed") else reopenRoom()
                 }
             }
         }
@@ -302,7 +357,7 @@ class BleP2PPlugin : Plugin() {
             offset: Int,
             value: ByteArray?
         ) {
-            if (characteristic.uuid == rxUuid && value != null) {
+            if (characteristic.uuid == rxUuid && value != null && device.address == subscribedDevice?.address) {
                 val b64 = Base64.encodeToString(value, Base64.NO_WRAP)
                 notifyListeners("chunkReceived", JSObject().put("base64", b64))
             }
@@ -396,6 +451,10 @@ class BleP2PPlugin : Plugin() {
                 pendingConnectCall?.reject("Disconnected during handshake")
                 pendingConnectCall = null
                 finishSend("Host disconnected")
+                gatt.close()
+                if (bluetoothGatt !== gatt) return // an older attempt
+                bluetoothGatt = null
+                remoteRxChar = null
                 notifyState("disconnected", "remote_disconnect")
             }
         }
@@ -549,6 +608,7 @@ class BleP2PPlugin : Plugin() {
         remoteRxChar = null
         gattServer = null
         subscribedDevice = null
+        lockedPeerId = null
     }
 
     override fun handleOnDestroy() {
