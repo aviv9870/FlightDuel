@@ -79,37 +79,29 @@ fs.mkdirSync(path.dirname(mainActivityPath), { recursive: true });
 fs.writeFileSync(mainActivityPath, mainActivityContent, 'utf8');
 console.log('✅ BleP2PPlugin נרשם ב-MainActivity.java');
 
-// 5. Launcher icon: the marionette logo as vector drawables, generated from src/shared/logo.json
-const logo = JSON.parse(fs.readFileSync(path.resolve('src/shared/logo.json'), 'utf8'));
+// 5. Launcher icon from assets/android (xxxhdpi, Android scales it down)
 const resDir = path.resolve('android/app/src/main/res');
-const writeRes = (file, xml) => {
-  const target = path.join(resDir, file);
-  fs.mkdirSync(path.dirname(target), { recursive: true });
-  fs.writeFileSync(target, `<?xml version="1.0" encoding="utf-8"?>\n${xml}\n`, 'utf8');
-};
 // Remove Capacitor's default icon in every density, otherwise it would win over ours or clash with it
 for (const dir of fs.readdirSync(resDir).filter((d) => /^(mipmap|drawable)/.test(d))) {
   for (const file of fs.readdirSync(path.join(resDir, dir))) {
     if (file.startsWith('ic_launcher')) fs.rmSync(path.join(resDir, dir, file));
   }
 }
-const ns = 'xmlns:android="http://schemas.android.com/apk/res/android"';
-const vector = (body) =>
-  `<vector ${ns} android:width="108dp" android:height="108dp" android:viewportWidth="${logo.size}" android:viewportHeight="${logo.size}">\n${body}\n</vector>`;
-const art = logo.shapes
-  .map((s) => `  <path android:pathData="${s.d}"` +
-    (s.fill ? ` android:fillColor="${s.fill}"` : '') +
-    (s.stroke ? ` android:strokeColor="${s.stroke}" android:strokeWidth="${s.width}" android:strokeLineCap="round"` : '') + ' />')
-  .join('\n');
-const background = `<shape ${ns} android:shape="rectangle">\n  <gradient android:angle="270" android:startColor="${logo.top}" android:endColor="${logo.bottom}" />\n</shape>`;
-writeRes('drawable/ic_launcher_background.xml', background);
-writeRes('drawable/ic_launcher_foreground.xml', vector(art));
-const adaptive = `<adaptive-icon ${ns}>\n  <background android:drawable="@drawable/ic_launcher_background" />\n  <foreground android:drawable="@drawable/ic_launcher_foreground" />\n</adaptive-icon>`;
-// Android 7.1 and older have no adaptive icons: one vector with a round background
-const disc = `  <path android:pathData="M54,18 a36,36 0 1,0 0,72 a36,36 0 1,0 0,-72 Z" android:fillColor="${logo.top}" />`;
+const iconDir = path.join(resDir, 'mipmap-xxxhdpi');
+const adaptiveDir = path.join(resDir, 'mipmap-anydpi-v26');
+fs.mkdirSync(iconDir, { recursive: true });
+fs.mkdirSync(adaptiveDir, { recursive: true });
+const icon = (from, to) => fs.copyFileSync(path.resolve('assets/android', from), path.join(iconDir, to));
+icon('ic_launcher_foreground.png', 'ic_launcher_foreground.png');
+icon('ic_launcher_background.png', 'ic_launcher_background.png');
 for (const name of ['ic_launcher', 'ic_launcher_round']) {
-  writeRes(`mipmap-anydpi-v26/${name}.xml`, adaptive);
-  writeRes(`mipmap-anydpi/${name}.xml`, vector(`${disc}\n${art}`));
+  icon('ic_launcher.png', `${name}.png`); // Android 7.1 and older
+  fs.writeFileSync(path.join(adaptiveDir, `${name}.xml`), `<?xml version="1.0" encoding="utf-8"?>
+<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+  <background android:drawable="@mipmap/ic_launcher_background" />
+  <foreground android:drawable="@mipmap/ic_launcher_foreground" />
+</adaptive-icon>
+`, 'utf8');
 }
 console.log('✅ אייקון FlightDuel (Adaptive Icon) נוצר ב-res/');
 

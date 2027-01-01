@@ -1,3 +1,4 @@
+import { between, pick } from '../../shared/bot';
 import { isIdx, on, other, type Base, type Engine, type Player, type Result } from '../../shared/session';
 
 const N = 4; // 4x4 boxes, 5x5 dots
@@ -44,6 +45,26 @@ export const dotsBoxes: Engine<S> = {
     if (s.turn === s.opp && legal(s, p.d, p.i)) play(s, p.d, p.i);
   },
   result,
+  botDelay: (s) => (s.turn === s.me ? between(500, 900) : null),
+  bot(s) {
+    const all = (['h', 'v'] as const).flatMap((d) => s[d].flatMap((x, i) => (x ? [] : [{ d, i }])));
+    const sim = (m: { d: 'h' | 'v'; i: number }, from: S) => {
+      const n = { ...from, h: [...from.h], v: [...from.v], box: [...from.box] };
+      play(n, m.d, m.i);
+      return n;
+    };
+    const closing = (n: S) => (['h', 'v'] as const).flatMap((d) => n[d].flatMap((x, i) => (x ? [] : [{ d, i }]))).find((m) => sim(m, n).turn === n.turn);
+    const now = closing(s);
+    if (now) return now;
+    // Otherwise give away as few boxes as possible
+    const cost = (m: { d: 'h' | 'v'; i: number }) => {
+      let n = sim(m, s), lost = 0;
+      for (let c = closing(n); c && !result(n); c = closing(n), lost++) n = sim(c, n);
+      return lost;
+    };
+    const rated = all.map((m) => ({ m, c: cost(m) })), low = Math.min(...rated.map((r) => r.c));
+    return pick(rated.filter((r) => r.c === low)).m;
+  },
   view(s, n) {
     const won = result(s), mine = s.turn === s.me;
     const line = (d: 'h' | 'v', i: number) =>

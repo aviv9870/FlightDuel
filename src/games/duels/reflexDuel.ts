@@ -1,3 +1,4 @@
+import { between } from '../../shared/bot';
 import { clock, on, pips, type Base, type Engine, type Result } from '../../shared/session';
 
 const TARGET = 3; // best of 5
@@ -73,6 +74,8 @@ export const reflexDuel: Engine<S> = {
     return null;
   },
   result,
+  botDelay: (s) => (s.phase === 'ready' && !s.ready[s.me] ? 400 : s.phase === 'go' ? between(240, 480) : null),
+  bot: (s) => ({ k: s.phase === 'ready' ? 'READY' : 'TAP' }),
   view(s, n) {
     const won = result(s);
     const t = (ms: number | null) => (ms === null ? '...' : ms === FOUL ? 'מוקדם מדי!' : ms === TIMEOUT ? 'לא לחץ' : `${ms}ms`);

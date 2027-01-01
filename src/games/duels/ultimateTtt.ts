@@ -1,4 +1,5 @@
-import { isIdx, on, other, type Base, type Engine, type Player, type Result } from '../../shared/session';
+import { between } from '../../shared/bot';
+import { isIdx, on, other, shuffle, type Base, type Engine, type Player, type Result } from '../../shared/session';
 
 interface S extends Base {
   cells: number[]; // 9 boards x 9 cells: 0 | 1 | 2
@@ -26,6 +27,41 @@ function play(s: S, b: number, i: number) {
   s.turn = other(s.turn);
 }
 
+const moves = (s: S) => {
+  const list: [number, number][] = [];
+  for (let b = 0; b < 9; b++) for (let i = 0; i < 9; i++) if (legal(s, b, i)) list.push([b, i]);
+  return list;
+};
+const clone = (s: S): S => ({ ...s, cells: [...s.cells], subs: [...s.subs] });
+/** Open lines on a 3x3 board: two in a row count far more than one */
+function lines(c: number[], p: Player) {
+  let v = 0;
+  for (const l of LINES) {
+    const mine = l.filter((k) => c[k] === p).length, theirs = l.filter((k) => c[k] && c[k] !== p).length;
+    if (mine && !theirs) v += mine === 2 ? 4 : 1;
+    if (theirs && !mine) v -= theirs === 2 ? 4 : 1;
+  }
+  return v;
+}
+/** Negamax, score from the point of view of the player to move */
+function search(s: S, depth: number, alpha: number, beta: number): number {
+  const p = s.turn;
+  if (s.won) return s.won === 3 ? 0 : (s.won === p ? 1 : -1) * (10000 + depth);
+  if (!depth) {
+    let v = lines(s.subs, p) * 20;
+    for (let b = 0; b < 9; b++) v += s.subs[b] ? (s.subs[b] === p ? 12 : s.subs[b] === 3 ? 0 : -12) : lines(s.cells.slice(b * 9, b * 9 + 9), p);
+    return v;
+  }
+  let best = -Infinity;
+  for (const [b, i] of moves(s)) {
+    const n = clone(s);
+    play(n, b, i);
+    best = Math.max(best, -search(n, depth - 1, -beta, -Math.max(alpha, best)));
+    if (best >= beta) break;
+  }
+  return best;
+}
+
 export const ultimateTtt: Engine<S> = {
   id: 'ultimate_ttt',
   title: 'איקס-עיגול משודרג',
@@ -39,6 +75,17 @@ export const ultimateTtt: Engine<S> = {
     if (s.turn === s.opp && legal(s, p.b, p.i)) play(s, p.b, p.i);
   },
   result: (s) => s.won,
+  botDelay: (s) => (s.turn === s.me ? between(600, 1000) : null),
+  bot(s) {
+    let best = -Infinity, move = null;
+    for (const [b, i] of shuffle(moves(s))) {
+      const n = clone(s);
+      play(n, b, i);
+      const v = -search(n, 3, -Infinity, -best);
+      if (v > best || !move) [best, move] = [v, { b, i }];
+    }
+    return move;
+  },
   view(s, n) {
     const mine = s.turn === s.me;
     const mark = (v: number) => (v === 1 ? '✕' : v === 2 ? '◯' : '');

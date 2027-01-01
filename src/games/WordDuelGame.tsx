@@ -50,6 +50,7 @@ const KEY_ROWS = [
 ];
 
 export const WordDuelGame: React.FC<GameComponentProps> = ({
+  mode,
   role,
   opponentName,
   sendPacket,
@@ -137,7 +138,7 @@ export const WordDuelGame: React.FC<GameComponentProps> = ({
       audio.win();
     } else if (failed) {
       setMyFailed(true);
-      if (oppFailed) setWinner('draw');
+      if (oppFailed || mode === 'solo') setWinner('draw');
       audio.miss();
     } else {
       audio.tap();
@@ -178,12 +179,12 @@ export const WordDuelGame: React.FC<GameComponentProps> = ({
         </button>
         <h2 className="font-bold text-base text-white">דואל מילים (מרוץ!)</h2>
         <div className="text-xs text-slate-400 bg-slate-800 px-2.5 py-1 rounded-xl">
-          {opponentName}: {oppProgress.length}/6
+          {mode === 'solo' ? `ניחוש ${Math.min(guesses.length + 1, 6)}/6` : `${opponentName}: ${oppProgress.length}/6`}
         </div>
       </div>
 
       {/* Opponent live miniature progress */}
-      <div className="mb-2 bg-slate-900/90 border border-slate-800 rounded-2xl px-3 py-2 flex items-center justify-between">
+      {mode === 'p2p' && <div className="mb-2 bg-slate-900/90 border border-slate-800 rounded-2xl px-3 py-2 flex items-center justify-between">
         <span className="text-xs text-slate-400">התקדמות {opponentName} (בזמן אמת):</span>
         <div className="flex gap-1.5">
           {oppProgress.length === 0 && <span className="text-xs text-slate-600">טרם ניחש</span>}
@@ -200,16 +201,17 @@ export const WordDuelGame: React.FC<GameComponentProps> = ({
             </div>
           ))}
         </div>
-      </div>
+      </div>}
 
       {winner && (
         <div className="mb-2 rounded-2xl p-3 text-center bg-slate-900 border border-sky-500/40">
           <div className="font-bold text-sm mb-1 flex items-center justify-center gap-1.5">
             {winner === 'me' && <Trophy className="w-4 h-4 text-amber-400" />}
             {winner === 'me'
-              ? 'פתרת ראשון! ניצחון!'
+              ? mode === 'solo' ? `פתרת ב-${guesses.length} ניחושים!` : 'פתרת ראשון! ניצחון!'
               : winner === 'opp'
               ? `${opponentName} פתר לפניך!`
+              : mode === 'solo' ? 'לא הפעם — נסה מילה חדשה'
               : 'שניכם לא פתרתם — תיקו!'}
           </div>
           <div className="text-xs text-slate-300">

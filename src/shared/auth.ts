@@ -1,4 +1,4 @@
-/** Room pairing: 4-digit code + manual approval on both phones. Shared by the app and the Bluefy page. */
+/** Room pairing: 4-digit code + manual approval on both phones. */
 import type { Msg } from './session';
 
 export type AuthType = 'AUTH_REQUEST' | 'AUTH_APPROVE' | 'AUTH_REJECT' | 'AUTH_OK' | 'AUTH_FAIL';

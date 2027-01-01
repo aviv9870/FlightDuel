@@ -63,6 +63,7 @@ export class WebBluetoothTransport implements P2PTransport {
     this.emitState('connecting');
 
     const device = this.device;
+    this.chunker = new PacketChunker(); // nothing half-received survives from an earlier link
     device.addEventListener('gattserverdisconnected', () => {
       if (!this.rxChar) return; // we hung up ourselves
       this.rxChar = null;
@@ -70,31 +71,37 @@ export class WebBluetoothTransport implements P2PTransport {
       this.emitState('disconnected', 'remote_disconnect');
     }, { once: true });
 
-    const server = await this.device.gatt.connect();
+    const server = await device.gatt.connect();
     const service = await server.getPrimaryService(SERVICE_UUID);
-    this.rxChar = await service.getCharacteristic(RX_UUID);
-    this.txChar = await service.getCharacteristic(TX_UUID);
-
-    await this.txChar.startNotifications();
-    this.txChar.addEventListener('characteristicvaluechanged', (ev: any) => {
-      const dv: DataView = ev.target.value;
-      const bytes = new Uint8Array(dv.buffer, dv.byteOffset, dv.byteLength);
-      let bin = '';
-      for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
-      const fullJson = this.chunker.receiveBase64Chunk(btoa(bin));
-      if (!fullJson) return;
-      try {
-        const packet = JSON.parse(fullJson) as GamePacket;
-        this.msgHandlers.forEach((h) => h(packet));
-      } catch (e) {
-        console.error('[WebBLE] parse error', e);
-      }
-    });
-
+    const rx = await service.getCharacteristic(RX_UUID);
+    const tx = await service.getCharacteristic(TX_UUID);
+    // Listen before subscribing; same function, so a reused characteristic never delivers twice
+    tx.addEventListener('characteristicvaluechanged', this.onNotify);
+    await tx.startNotifications();
+    this.rxChar = rx;
+    this.txChar = tx;
     this.emitState('connected');
   }
 
+  private onNotify = (ev: any) => {
+    const dv: DataView = ev.target.value;
+    const bytes = new Uint8Array(dv.buffer, dv.byteOffset, dv.byteLength);
+    let bin = '';
+    for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+    const fullJson = this.chunker.receiveBase64Chunk(btoa(bin));
+    if (!fullJson) return;
+    let packet: GamePacket;
+    try {
+      packet = JSON.parse(fullJson);
+    } catch (e) {
+      console.error('[WebBLE] parse error', e);
+      return;
+    }
+    this.msgHandlers.forEach((h) => h(packet));
+  };
+
   async disconnect(): Promise<void> {
+    this.txChar?.removeEventListener('characteristicvaluechanged', this.onNotify);
     this.rxChar = null;
     this.txChar = null;
     try {
@@ -104,12 +111,12 @@ export class WebBluetoothTransport implements P2PTransport {
   }
 
   async send(packet: GamePacket): Promise<void> {
-    if (!this.rxChar) return;
+    if (!this.rxChar) throw new Error('אין חיבור');
     // 20-byte BLE floor guarantees 100% compatibility on Bluefy iOS
     const b64Chunks = this.chunker.encodeToBase64Chunks(JSON.stringify(packet), 20);
     const result = this.writeChain.then(async () => {
       for (const b64 of b64Chunks) {
-        if (!this.rxChar) return;
+        if (!this.rxChar) throw new Error('החיבור נסגר');
         const bin = atob(b64);
         const bytes = new Uint8Array(bin.length);
         for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);

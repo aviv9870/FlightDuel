@@ -1,3 +1,4 @@
+import { between, pick } from '../../shared/bot';
 import { isIdx, on, other, shuffle, type Base, type Engine, type Player, type Result } from '../../shared/session';
 
 const FACES = ['✈️', '🌴', '🧳', '🗺️', '🍹', '📸', '🌋', '🏝️'];
@@ -5,6 +6,7 @@ interface S extends Base {
   order: number[]; // face of each card, dealt by the host
   own: number[]; // who matched the card
   up: number[];
+  seen: number[]; // cards turned so far, the bot's memory
   turn: Player;
 }
 
@@ -23,6 +25,7 @@ function hide(s: S) {
 }
 function flip(s: S, i: number) {
   s.up.push(i);
+  if (!s.seen.includes(i)) s.seen.push(i);
   if (s.up.length === 2 && s.order[s.up[0]] === s.order[i]) {
     for (const k of s.up) s.own[k] = s.turn;
     s.up = [];
@@ -32,7 +35,7 @@ function flip(s: S, i: number) {
 export const memoryDuel: Engine<S> = {
   id: 'memory_duel',
   title: 'דו-קרב זיכרון',
-  init: (b) => ({ ...b, order: [], own: Array(16).fill(0), up: [], turn: b.starter }),
+  init: (b) => ({ ...b, order: [], own: Array(16).fill(0), up: [], seen: [], turn: b.starter }),
   start(s) {
     if (s.me !== 1) return [];
     if (!s.order.length) s.order = shuffle(FACES.flatMap((_, i) => [i, i]));
@@ -54,6 +57,16 @@ export const memoryDuel: Engine<S> = {
   },
   timer: (s) => (s.up.length === 2 ? { key: 'hide' + s.up.join(), ms: 1100, a: { k: 'HIDE' } } : null),
   result,
+  botDelay: (s) => (s.turn === s.me && s.up.length < 2 && s.order.length ? between(700, 1200) : null),
+  bot(s) {
+    const free = s.order.map((_, i) => i).filter((i) => legal(s, i));
+    const known = free.filter((i) => s.seen.includes(i) && Math.random() < 0.85); // now and then it forgets a card
+    const twin = (i: number) => known.find((k) => k !== i && s.order[k] === s.order[i]);
+    if (s.up.length) return { i: twin(s.up[0]) ?? pick(free) };
+    const pair = known.find((i) => twin(i) !== undefined);
+    const fresh = free.filter((i) => !s.seen.includes(i));
+    return { i: pair ?? pick(fresh.length ? fresh : free) };
+  },
   view(s, n) {
     const won = result(s), mine = s.turn === s.me, a = score(s, s.me), b = score(s, s.opp);
     const cards = Array.from({ length: 16 }, (_, i) => {

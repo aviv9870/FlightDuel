@@ -4,7 +4,7 @@
 
 ## מה כלול בפרויקט?
 1. **תמיכת BLE Host + Guest לאנדרואיד (Galaxy)** עם תיקון Scan Response לפרסום נקי במכשירי Samsung ותמיכה במשא-ומתן MTU.
-2. **תמיכת Web Bluetooth (`WebBluetoothTransport.ts`)** + קובץ עצמאי (`public/bluefy.html`) לריצה ב-**Bluefy** באייפון.
+2. **תמיכת Web Bluetooth (`WebBluetoothTransport.ts`)** לריצה ב-**Bluefy** באייפון.
 3. **סקריפט אוטומטי (`setup-android.mjs`)** שמעתיק את פלאגין ה-BLE, מוסיף הרשאות Android 12–15 ורושם את הפלאגין ב-`MainActivity.java`.
 4. **GitHub Actions (`.github/workflows/build-android-apk.yml`)** לבניית קובץ `.apk` אוטומטית בענן בלי להתקין Android Studio.
 
@@ -25,21 +25,22 @@ npx cap open android
 
 ## הרצה אצל החבר עם האייפון (Bluefy)
 Bluefy דורש כתובת **HTTPS** כדי לפתוח Bluetooth:
-1. כל push ל-`main` מפרסם את `public/bluefy.html` כ-`index.html` ב-GitHub Pages (`.github/workflows/deploy-pages.yml`; ב-Settings → Pages המקור צריך להיות **GitHub Actions**).
+1. כל push ל-`main` בונה את אפליקציית ה-React ומפרסם את `dist/` ב-GitHub Pages, והכתובת הישנה `bluefy.html` מפנה אליה (`.github/workflows/deploy-pages.yml`; ב-Settings → Pages המקור צריך להיות **GitHub Actions**).
 2. החבר מוריד **Bluefy – Web BLE Browser** מה-App Store ופותח את הקישור.
-3. בגלקסי פותחים חדר, באייפון לוחצים "חפש והתחבר לחדר קרוב" ובוחרים את הגלקסי.
+3. בגלקסי פותחים חדר, באייפון לוחצים "הצטרף לחדר קרוב", בוחרים את הגלקסי ומקלידים את הקוד.
 
 ## הצטרפות לחדר
 1. המארח פותח חדר ומקבל קוד בן 4 ספרות.
 2. האורח בוחר את החדר ומקליד את הקוד. 4 קודים שגויים סוגרים את החדר.
 3. המארח מאשר את היריב, ואז האורח מאשר כניסה. מכאן החדר נעול לשני הטלפונים.
 
-הודעות: `AUTH_REQUEST {name, code}` ← `AUTH_APPROVE {hostName, nonce}` ← `AUTH_OK {nonce}`, או `AUTH_FAIL` / `AUTH_REJECT`. שני הצדדים חייבים גרסה 2.0 ומעלה.
+הודעות: `AUTH_REQUEST {name, code}` ← `AUTH_APPROVE {hostName, nonce}` ← `AUTH_OK {nonce}`, או `AUTH_FAIL` / `AUTH_REJECT`. שני הצדדים חייבים גרסה 3.0 ומעלה.
 
-## קוד משותף לאנדרואיד ול-Bluefy
-- `src/shared/` — אימות, ריצת משחק, קטלוג הלובי, חידות, עיצוב ולוגו.
-- `src/games/duels/` — שבעת המשחקים החדשים: חוקים, הודעות ותצוגה.
+## מבנה הקוד
+אותו build רץ ב-APK וב-Bluefy (`base: './'`).
+- `src/games/duels/` — חוקים, הודעות ובוט של כל משחק, בלי תלות ב-React.
+- `src/games/*Game.tsx` — המסכים. `useDuel.tsx` מחבר מסך למנוע, מול טלפון שני או מול הבוט.
+- `src/shared/bot.ts` — מצב "שחק לבד": הבוט הוא שחקן שני מקומי ששולח את אותן הודעות כמו טלפון, ורואה רק מה שיריב אמיתי רואה.
+- `src/games/soloBots.ts` — הבוטים של צוללות וארבע בשורה.
 
-האפליקציה מייבאת את הקבצים ישירות, ו-`npm run sync:bluefy` מטמיע אותם ב-`public/bluefy.html` (רץ גם בכל `npm run build`). אין לערוך את הקוד שבין סימוני `@shared` בקובץ ה-HTML.
-
-`npm test` בודק שהקובץ מעודכן, ומשחק משחקים מלאים בין שני צדדים עם השהיית רשת. את הלוגו מייצר `scripts/make-logo.py`, וממנו נוצרים גם ה-SVG וגם אייקון האנדרואיד.
+`npm test` בודק את חוקי המשחקים מול תוצאות ידועות (למשל ספירת מהלכים בשחמט), ומשחק משחקים מלאים בין שני צדדים ומול כל בוט.

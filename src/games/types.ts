@@ -11,9 +11,19 @@ export type GameId =
   | 'reflex_duel'
   | 'riddle_rush'
   | 'mastermind'
+  | 'tictactoe'
+  | 'guess_who'
+  | 'taki'
+  | 'poker'
+  | 'chess'
+  | 'checkers'
   | 'diag';
 
+/** p2p = against the other phone, solo = offline against a local bot */
+export type GameMode = 'p2p' | 'solo';
+
 export interface GameComponentProps {
+  mode: GameMode;
   role: ConnectionRole;
   myName: string;
   opponentName: string;

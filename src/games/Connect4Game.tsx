@@ -7,11 +7,11 @@ const ROWS = 6;
 const COLS = 7;
 type Cell = 0 | 1 | 2; // 1 = host (sky), 2 = guest (amber)
 
-function createBoard(): Cell[][] {
+export function createBoard(): Cell[][] {
   return Array.from({ length: ROWS }, () => Array<Cell>(COLS).fill(0));
 }
 
-function checkWinner(board: Cell[][]): { winner: Cell | 'draw' | null; line: [number, number][] } {
+export function checkWinner(board: Cell[][]): { winner: Cell | 'draw' | null; line: [number, number][] } {
   const dirs = [
     [0, 1],
     [1, 0],

@@ -4,7 +4,7 @@ import { audio } from '../core/sound';
 import type { GameComponentProps } from './types';
 
 const SIZE = 8;
-const SHIP_LENGTHS = [4, 3, 3, 2, 2];
+export const SHIP_LENGTHS = [4, 3, 3, 2, 2];
 
 interface Ship {
   id: number;
@@ -15,7 +15,7 @@ function keyOf(r: number, c: number) {
   return `${r},${c}`;
 }
 
-function generateRandomFleet(): Ship[] {
+export function generateRandomFleet(): Ship[] {
   const occupied = new Set<string>();
   const ships: Ship[] = [];
 

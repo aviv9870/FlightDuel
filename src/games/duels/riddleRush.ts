@@ -1,3 +1,4 @@
+import { between, pick } from '../../shared/bot';
 import { RIDDLES } from '../../shared/riddles';
 import { clock, esc, isIdx, on, shuffle, type Base, type Engine, type Msg, type Player, type Result } from '../../shared/session';
 
@@ -83,6 +84,8 @@ export const riddleRush: Engine<S> = {
     return { key: 'q' + s.i, ms: LIMIT, a: { k: 'END' } };
   },
   result: (s): Result => (!over(s) ? 0 : s.pts[1] === s.pts[2] ? 3 : s.pts[1] > s.pts[2] ? 1 : 2),
+  botDelay: (s) => (s.q.length && !over(s) && s.win === null && !s.ans[s.me] ? between(6000, 17000) : null),
+  bot: (s) => ({ k: 'ANS', a: Math.random() < 0.6 ? right(s) : pick([0, 1, 2, 3].filter((k) => k !== right(s))) }),
   view(s, n) {
     const score = `<div class="fd-score"><span class="p${s.me}">אתה: ${s.pts[s.me]}</span><span>${over(s) ? 'סיום' : `חידה ${s.i + 1}/${COUNT}`}</span><span class="p${s.opp}">יריב: ${s.pts[s.opp]}</span></div>`;
     if (!s.q.length) return { cls: '', text: 'המארח בוחר חידות...', html: '' };

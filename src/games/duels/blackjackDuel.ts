@@ -1,3 +1,4 @@
+import { between } from '../../shared/bot';
 import { esc, isIdx, on, pips, shuffle, type Base, type Engine, type Result } from '../../shared/session';
 
 const TARGET = 3; // best of 5
@@ -93,6 +94,8 @@ export const blackjackDuel: Engine<S> = {
     }
   },
   result,
+  botDelay: (s) => (s.st === 'play' ? between(700, 1300) : null),
+  bot: (s) => ({ k: s.oppSt !== 'bust' && handTotal(s.mine) < 17 ? 'HIT' : 'STAND' }),
   view(s, n) {
     const won = result(s);
     const card = (c: number) => `<span class="bj-c${c >= 13 && c < 39 ? ' red' : ''}"><b>${RANKS[c % 13]}</b>${SUITS[Math.floor(c / 13)]}</span>`;

@@ -8,7 +8,8 @@ export function createTransport(): P2PTransport {
   if (Capacitor.isNativePlatform()) {
     return new BleNativeTransport();
   }
-  if (typeof navigator !== 'undefined' && 'bluetooth' in navigator) {
+  // Bluefy is recognised by name as well, in case it adds navigator.bluetooth only after our script ran
+  if (typeof navigator !== 'undefined' && ('bluetooth' in navigator || /bluefy/i.test((navigator as Navigator).userAgent))) {
     return new WebBluetoothTransport();
   }
   return new BrowserMockTransport();

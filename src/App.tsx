@@ -1,19 +1,42 @@
 import React, { useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
-import { Activity, Bluetooth, Gamepad2, Radio, Search, Unplug, Volume2, VolumeX, WifiOff } from 'lucide-react';
+import { Bluetooth, Gamepad2, LogOut, Radio, Search, Unplug, Volume2, VolumeX, WifiOff } from 'lucide-react';
 import { createTransport, type ConnectionRole, type ConnectionState, type DiscoveredRoom, type GamePacket } from './transport';
 import { audio } from './core/sound';
-import { CATALOG, ENGINES, GAME_IDS, GuestAuth, HostAuth, LOGO_SVG, randomDigits } from './shared';
+import { GuestAuth, HostAuth, randomDigits } from './shared/auth';
+import { ENGINES, GAME_IDS } from './shared/catalog';
+// Small enough to be inlined by Vite (assetsInlineLimit), so the logo is there offline too
+import logo from './assets/logo.webp';
+import logoSmall from './assets/logo-small.webp';
+import { Lobby } from './Lobby';
 import { Connect4Game } from './games/Connect4Game';
 import { BattleshipGame } from './games/BattleshipGame';
 import { WordDuelGame } from './games/WordDuelGame';
 import { PingPongDiag } from './games/PingPongDiag';
 import { DuelGame } from './games/DuelGame';
-import type { GameId } from './games/types';
+import { SoloPacketGame } from './games/SoloPacketGame';
+import { battleshipBot, connect4Bot } from './games/soloBots';
+import { TicTacToeGame } from './games/TicTacToeGame';
+import { GuessWhoGame } from './games/GuessWhoGame';
+import { TakiGame } from './games/TakiGame';
+import { PokerGame } from './games/PokerGame';
+import { ChessGame } from './games/ChessGame';
+import { CheckersGame } from './games/CheckersGame';
+import type { GameComponentProps, GameId } from './games/types';
 
-const Logo: React.FC<{ className: string }> = ({ className }) => (
-  <div className={`fd-logo ${className}`} dangerouslySetInnerHTML={{ __html: LOGO_SVG }} />
-);
+const GAMES: Partial<Record<GameId, React.FC<GameComponentProps>>> = {
+  connect4: Connect4Game,
+  battleship: BattleshipGame,
+  wordduel: WordDuelGame,
+  tictactoe: TicTacToeGame,
+  guess_who: GuessWhoGame,
+  taki: TakiGame,
+  poker: PokerGame,
+  chess: ChessGame,
+  checkers: CheckersGame,
+  diag: PingPongDiag
+};
+const PACKET_BOTS = { connect4: connect4Bot, battleship: battleshipBot } as const;
 
 export default function App() {
   const transport = useMemo(() => createTransport(), []);
@@ -28,6 +51,7 @@ export default function App() {
   const [muted, setMuted] = useState(true);
   const [rttMs, setRttMs] = useState<number | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [solo, setSolo] = useState(false);
   const [codeInput, setCodeInput] = useState('');
   const [, redraw] = useReducer((n: number) => n + 1, 0);
 
@@ -42,6 +66,7 @@ export default function App() {
   const transmit = (type: GamePacket['type'], payload?: any) =>
     transport.send({ type, payload, seq: seqRef.current++, ts: Date.now() });
   const sendPacket = (type: GamePacket['type'], payload?: any) => {
+    if (solo) return; // nobody to talk to; solo games bring their own bot
     transmit(type, payload).catch((err) => console.error('Send error:', err));
   };
 
@@ -57,6 +82,10 @@ export default function App() {
     setErrorMsg(error);
     void transport.disconnect().catch(() => {}).then(() => setConnState('idle'));
   };
+
+  useEffect(() => {
+    window.scrollTo(0, 0); // must not be returned: newer Chrome gives back a promise, React expects a cleanup
+  }, [activeGame, solo]);
 
   useEffect(() => {
     localStorage.setItem('fd_name', nickname);
@@ -225,19 +254,30 @@ export default function App() {
 
   const host = hostAuth.current;
   const guest = guestAuth.current;
-  const gameProps = { role, myName: nickname, opponentName, sendPacket, incomingPacket, onBackToHub: exitGame };
+  const gameProps: GameComponentProps = {
+    mode: solo ? 'solo' : 'p2p',
+    role: solo ? 'host' : role,
+    myName: nickname,
+    opponentName: solo ? 'הבוט' : opponentName,
+    sendPacket,
+    incomingPacket,
+    onBackToHub: exitGame
+  };
+  const playing = paired || solo;
+  const Game = activeGame && GAMES[activeGame];
+  const packetBot = solo ? PACKET_BOTS[activeGame as keyof typeof PACKET_BOTS] : undefined;
 
   return (
     <div className="min-h-screen bg-[#090d16] text-slate-100 flex flex-col">
       {/* Top Flight Status Bar */}
       <header className="px-4 py-3 border-b border-slate-800/80 bg-slate-950/70 backdrop-blur flex items-center justify-between">
         <div className="flex items-center gap-2.5">
-          <Logo className="w-10 h-10" />
+          <img src={logoSmall} alt="" className="w-11 h-11" />
           <div>
             <h1 className="font-black text-base leading-none tracking-tight">FlightDuel</h1>
             <div className="flex items-center gap-1.5 mt-1 text-[11px] text-slate-400">
               <WifiOff className="w-3 h-3 text-emerald-400" />
-              <span>{transport.mode === 'ble-native' ? 'מצב BLE ישיר (אפליקציה)' : transport.mode === 'web-ble' ? 'מצב Web BLE (Bluefy אורח)' : 'סימולטור דפדפן (2 טאבים)'}</span>
+              <span>{solo ? 'מצב יחיד · ללא אינטרנט' : transport.mode === 'ble-native' ? 'מצב BLE ישיר (אפליקציה)' : transport.mode === 'web-ble' ? 'מצב Web BLE (Bluefy אורח)' : 'דפדפן ללא Bluetooth'}</span>
             </div>
           </div>
         </div>
@@ -260,18 +300,25 @@ export default function App() {
 
       {/* Main Content */}
       <main className="flex-1 flex flex-col">
-        {activeGame && paired ? (
+        {activeGame && playing ? (
           <>
-            {activeGame === 'connect4' && <Connect4Game {...gameProps} />}
-            {activeGame === 'battleship' && <BattleshipGame {...gameProps} />}
-            {activeGame === 'wordduel' && <WordDuelGame {...gameProps} />}
-            {activeGame === 'diag' && <PingPongDiag {...gameProps} />}
+            {Game && (packetBot ? <SoloPacketGame Game={Game} makeBot={packetBot} {...gameProps} /> : <Game key={activeGame} {...gameProps} />)}
             {ENGINES[activeGame] && <DuelGame key={activeGame} gameId={activeGame} {...gameProps} />}
           </>
-        ) : paired ? (
+        ) : playing ? (
           /* GAME HUB LOBBY */
           <div className="max-w-md mx-auto w-full px-4 py-6 flex flex-col gap-4">
-            <div className="bg-slate-900 border border-emerald-500/30 rounded-3xl p-4 flex items-center justify-between">
+            {solo ? (
+              <div className="bg-slate-900 border border-violet-400/40 rounded-3xl p-4 flex items-center justify-between">
+                <div>
+                  <div className="text-xs text-violet-300 font-semibold">מצב יחיד · ללא אינטרנט</div>
+                  <div className="text-lg font-bold mt-0.5">{nickname} <span className="text-slate-500 text-sm">נגד</span> הבוט 🤖</div>
+                </div>
+                <button onClick={() => setSolo(false)} className="px-3.5 py-2.5 rounded-xl bg-slate-800 text-sm font-semibold flex items-center gap-1.5">
+                  <LogOut className="w-4 h-4" /> למסך הראשי
+                </button>
+              </div>
+            ) : <div className="bg-slate-900 border border-emerald-500/30 rounded-3xl p-4 flex items-center justify-between">
               <div>
                 <div className="text-xs text-emerald-400 font-semibold">מחובר ללא אינטרנט · חדר #{roomCode}</div>
                 <div className="text-lg font-bold mt-0.5">
@@ -285,45 +332,15 @@ export default function App() {
               >
                 <Unplug className="w-5 h-5" />
               </button>
-            </div>
+            </div>}
 
-            {CATALOG.map((group) => (
-              <section key={group.title}>
-                <h2 className="text-sm font-black text-amber-300 mb-2">{group.title}</h2>
-                <div className="grid grid-cols-2 gap-2.5">
-                  {group.games.map((g) => (
-                    <button
-                      key={g.id}
-                      onClick={() => launchGame(g.id as GameId)}
-                      className="text-right p-3.5 rounded-2xl bg-slate-900 border border-slate-800 hover:border-sky-500/50 active:scale-[0.98] transition"
-                    >
-                      <div className="text-2xl mb-1.5">{g.icon}</div>
-                      <div className="font-bold text-sm">{g.name}</div>
-                      <div className="text-[11px] leading-snug text-slate-400 mt-0.5">{g.sub}</div>
-                    </button>
-                  ))}
-                </div>
-              </section>
-            ))}
-
-            <div className="grid grid-cols-1">
-              <button
-                onClick={() => launchGame('diag')}
-                className="text-right p-3.5 rounded-2xl bg-slate-950 border border-slate-800 hover:border-slate-600 transition flex items-center gap-3 mt-2"
-              >
-                <Activity className="w-5 h-5 text-slate-400 shrink-0" />
-                <div>
-                  <div className="font-semibold text-sm text-slate-300">מסך בדיקת BLE Ping-Pong & MTU</div>
-                  <div className="text-xs text-slate-500">לאימות חומרה בין אייפון לאנדרואיד במצב טיסה</div>
-                </div>
-              </button>
-            </div>
+            <Lobby mode={gameProps.mode} onPick={launchGame} />
           </div>
         ) : (
           /* CONNECTION LANDING SCREEN */
           <div className="max-w-md mx-auto w-full px-4 py-8 flex flex-col gap-5">
             <div className="text-center">
-              <Logo className="w-28 h-28 mx-auto mb-4" />
+              <img src={logo} alt="FlightDuel" className="w-32 h-32 mx-auto mb-4" />
               <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-sky-500/10 border border-sky-500/30 text-sky-300 text-xs font-semibold mb-3">
                 <Gamepad2 className="w-3.5 h-3.5" /> 1v1 ישיר בין טלפונים · עובד במצב טיסה
               </div>
@@ -434,6 +451,15 @@ export default function App() {
                 >
                   <Search className="w-5 h-5 text-sky-400" /> הצטרף לחדר קרוב
                 </button>
+                <button
+                  onClick={() => {
+                    setErrorMsg(null);
+                    setSolo(true);
+                  }}
+                  className="py-4 px-5 rounded-3xl bg-gradient-to-l from-violet-600 to-fuchsia-700 text-white font-bold shadow-xl shadow-violet-500/20 active:scale-[0.98] transition"
+                >
+                  🤖 שחק לבד (נגד בוט)
+                </button>
               </div>
             ) : host ? (
               <div className="bg-slate-900 border border-sky-500/40 rounded-3xl p-6 text-center">
@@ -485,9 +511,11 @@ export default function App() {
               </div>
             )}
 
-            {transport.mode === 'browser-mock' && (
-              <p className="text-center text-[11px] text-slate-500 mt-2">
-                טיפ לפיתוח: פתח את האתר בשני חלונות דפדפן במקביל כדי לשחק אחד נגד השני מיידית.
+            {transport.mode !== 'ble-native' && !host && !guest && (
+              <p className="text-center text-xs text-slate-400 mt-2">
+                {transport.mode === 'web-ble'
+                  ? 'אחרי שהדף נטען אפשר לעבור למצב טיסה ולהשאיר רק Bluetooth דלוק. אל תסגור ואל תרענן את הדף בטיסה.'
+                  : 'לדפדפן הזה אין Bluetooth. באייפון פתח את הקישור ב-Bluefy כדי לשחק מול חבר. "שחק לבד" עובד כאן.'}
               </p>
             )}
           </div>

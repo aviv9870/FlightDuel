@@ -1,4 +1,4 @@
-name: Deploy Bluefy page to GitHub Pages
+name: Deploy web app to GitHub Pages
 
 on:
   push:
@@ -23,16 +23,21 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      # The iPhone client is one self-contained file; it becomes the site's index.html
-      - name: Prepare site
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      # The iPhone (Bluefy) runs exactly the same build as the APK; bluefy.html only redirects to it
+      - name: Build web app
         run: |
-          mkdir _site
-          cp public/bluefy.html _site/index.html
-          cp public/apple-touch-icon.png public/logo.svg _site/
+          npm install
+          npm run build
 
       - uses: actions/configure-pages@v5
 
       - uses: actions/upload-pages-artifact@v3
+        with:
+          path: dist
 
       - id: deployment
         uses: actions/deploy-pages@v4

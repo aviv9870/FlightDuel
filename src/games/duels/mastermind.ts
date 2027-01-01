@@ -1,3 +1,4 @@
+import { between, pick } from '../../shared/bot';
 import { isIdx, on, other, type Base, type Engine, type Msg, type Player, type Result } from '../../shared/session';
 
 const LEN = 4, COLORS = 6, MAX = 10;
@@ -65,6 +66,20 @@ export const mastermind: Engine<S> = {
     } else if (p.k === 'CODE' && isCode(p.c)) s.oppCode = p.c;
   },
   result,
+  botDelay: (s) => (!s.secret ? 600 : s.draft.length === LEN ? 250 : s.oppSet && !s.pending && turn(s) === s.me ? between(900, 1500) : null),
+  bot(s) {
+    if (s.draft.length === LEN) return { k: 'GO' };
+    if (!s.secret) return { k: 'RND' };
+    // Any code that fits the clues so far; sometimes it overlooks the newest clue
+    const clues = Math.random() < 0.3 ? s.mine.slice(0, -1) : s.mine;
+    const fits: number[][] = [];
+    for (let x = 0; x < COLORS ** LEN; x++) {
+      const g = Array.from({ length: LEN }, (_, i) => Math.floor(x / COLORS ** i) % COLORS);
+      if (!s.mine.some((r) => r.g.join() === g.join()) && clues.every((r) => { const f = feedback(g, r.g); return f.b === r.b && f.h === r.h; })) fits.push(g);
+    }
+    s.draft = [...pick(fits)];
+    return { k: 'GO' };
+  },
   view(s, n) {
     const won = result(s);
     const peg = (c: number | undefined) => (c === undefined ? '<i class="ms-p"></i>' : `<i class="ms-p c${c}">${c + 1}</i>`);

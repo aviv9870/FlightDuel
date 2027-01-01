@@ -1,7 +1,4 @@
-/**
- * Shared game runtime. The Android app imports this directly; scripts/sync-bluefy.mjs inlines the very
- * same code into public/bluefy.html, so both phones always run identical rules and packets.
- */
+/** Game runtime: each phone keeps its own copy of the state and exchanges small packets. */
 export type Player = 1 | 2; // 1 = host, 2 = guest
 export type Msg = Record<string, any>;
 export type Result = 0 | 1 | 2 | 3; // 0 = running, 3 = draw
@@ -33,7 +30,11 @@ export interface Engine<S extends Base = any> {
   recv(s: S, p: Msg): Msg[] | void;
   timer?(s: S): { key: string; ms: number; a: Msg } | null;
   result(s: S): Result;
-  view(s: S, names: Names): View;
+  /** HTML view for DuelGame; games with their own React component leave it out */
+  view?(s: S, names: Names): View;
+  /** Solo mode: how long the bot thinks before acting, null = nothing to do now. It decides only when the time is up. */
+  botDelay?(s: S): number | null;
+  bot?(s: S): Msg | null;
 }
 
 export const other = (p: Player): Player => (p === 1 ? 2 : 1);
@@ -145,7 +146,7 @@ export class GameSession {
 
 /** Full screen of a running game. Buttons carry data-a; "exit" and "rematch" are handled by the shell. */
 export function renderGame(g: GameSession, names: Names): string {
-  const v = g.engine.view(g.s as any, names);
+  const v = g.engine.view!(g.s as any, names);
   return `<div class="fd-game">
     <div class="fd-top"><button class="fd-btn2" data-a="exit">→ לובי</button><b>${esc(g.engine.title)}</b><span class="fd-pill">${g.wins.me} - ${g.wins.opp}</span></div>
     <div class="fd-banner ${v.cls}">${esc(v.text)}</div>
