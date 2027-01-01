@@ -79,7 +79,7 @@ fs.mkdirSync(path.dirname(mainActivityPath), { recursive: true });
 fs.writeFileSync(mainActivityPath, mainActivityContent, 'utf8');
 console.log('✅ BleP2PPlugin נרשם ב-MainActivity.java');
 
-// 5. Launcher icon from assets/android (xxxhdpi, Android scales it down)
+// 5. Launcher icon from assets/icon (xxxhdpi, Android scales it down)
 const resDir = path.resolve('android/app/src/main/res');
 // Remove Capacitor's default icon in every density, otherwise it would win over ours or clash with it
 for (const dir of fs.readdirSync(resDir).filter((d) => /^(mipmap|drawable)/.test(d))) {
@@ -91,7 +91,7 @@ const iconDir = path.join(resDir, 'mipmap-xxxhdpi');
 const adaptiveDir = path.join(resDir, 'mipmap-anydpi-v26');
 fs.mkdirSync(iconDir, { recursive: true });
 fs.mkdirSync(adaptiveDir, { recursive: true });
-const icon = (from, to) => fs.copyFileSync(path.resolve('assets/android', from), path.join(iconDir, to));
+const icon = (from, to) => fs.copyFileSync(path.resolve('assets/icon', from), path.join(iconDir, to));
 icon('ic_launcher_foreground.png', 'ic_launcher_foreground.png');
 icon('ic_launcher_background.png', 'ic_launcher_background.png');
 for (const name of ['ic_launcher', 'ic_launcher_round']) {
