@@ -2,6 +2,7 @@ import React, { useEffect, useReducer, useState } from 'react';
 import { audio } from '../core/sound';
 import { SoloDuel } from '../shared/bot';
 import { GameSession, type Base, type Engine, type Msg } from '../shared/session';
+import { HelpButton } from './GameRulesModal';
 import type { GameComponentProps } from './types';
 
 /** Runs an engine for a mounted game, against the other phone or (solo) against the local bot */
@@ -53,7 +54,10 @@ export const GameShell: React.FC<ShellProps> = ({ title, session, status, tone =
   <div className="px-3 py-4">
     <div className="fd-game">
       <div className="fd-top">
-        <button className="fd-btn2" onClick={onExit}>→ לובי</button>
+        <span className="flex gap-1.5">
+          <button className="fd-btn2" onClick={onExit}>→ לובי</button>
+          <HelpButton />
+        </span>
         <b>{title}</b>
         <span className="fd-pill" dir="ltr">{session.wins.me} - {session.wins.opp}</span>
       </div>

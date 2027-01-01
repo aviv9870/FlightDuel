@@ -7,16 +7,22 @@ import { reflexDuel } from '../games/duels/reflexDuel';
 import { riddleRush } from '../games/duels/riddleRush';
 import { mastermind } from '../games/duels/mastermind';
 
+interface Entry { id: string; icon: string; name: string; sub: string; tag?: string }
+
 /** Engines drawn by DuelGame. The other games have their own component. */
 export const ENGINES: Record<string, Engine> = Object.fromEntries(
   [ultimateTtt, dotsBoxes, memoryDuel, blackjackDuel, reflexDuel, riddleRush, mastermind].map((e) => [e.id, e as Engine])
 );
-export const CATALOG = [
+export const CATALOG: { title: string; games: Entry[] }[] = [
+  {
+    title: 'זוגות',
+    games: [{ id: 'couples_quiz', icon: '💞', name: 'זוג מנצח?', sub: 'ענו על 10 שאלות ונחשו מה השני ענה', tag: 'זוגות' }]
+  },
   {
     title: 'לוח ואסטרטגיה',
     games: [
       { id: 'chess', icon: '👑', name: 'שחמט', sub: 'כל החוקים, עם או בלי שעון' },
-      { id: 'checkers', icon: '🔵', name: 'דמקה', sub: 'חובת אכילה, שרשראות ומלכות' },
+      { id: 'checkers', icon: '🟢', name: 'דמקה', sub: 'חובת אכילה, שרשראות ומלכות' },
       { id: 'tictactoe', icon: '⭕', name: 'איקס-עיגול', sub: 'קלאסי או מצב נעלם בלי תיקו' },
       { id: 'ultimate_ttt', icon: '❌', name: 'איקס-עיגול משודרג', sub: '9 לוחות בתוך לוח אחד גדול' },
       { id: 'connect4', icon: '🟡', name: 'ארבע בשורה', sub: 'לוח 7×6 קלאסי עם ניקוד' },

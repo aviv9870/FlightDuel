@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { ArrowRight, Delete, RotateCcw, Trophy } from 'lucide-react';
 import { audio } from '../core/sound';
+import { HelpButton } from './GameRulesModal';
 import type { GameComponentProps } from './types';
 
 // Built-in offline Hebrew 5-letter dictionary (101 verified 5-letter words, no internet required!)
@@ -171,12 +172,15 @@ export const WordDuelGame: React.FC<GameComponentProps> = ({
   return (
     <div className="flex flex-col h-full max-w-md mx-auto w-full px-3 py-3">
       <div className="flex items-center justify-between mb-2">
-        <button
-          onClick={onBackToHub}
-          className="flex items-center gap-1 text-slate-400 hover:text-white text-sm bg-slate-800/70 px-3 py-1.5 rounded-xl"
-        >
-          <ArrowRight className="w-4 h-4" /> לובי
-        </button>
+        <span className="flex items-center gap-1.5">
+          <button
+            onClick={onBackToHub}
+            className="flex items-center gap-1 text-slate-400 hover:text-white text-sm bg-slate-800/70 px-3 py-1.5 rounded-xl"
+          >
+            <ArrowRight className="w-4 h-4" /> לובי
+          </button>
+          <HelpButton />
+        </span>
         <h2 className="font-bold text-base text-white">דואל מילים (מרוץ!)</h2>
         <div className="text-xs text-slate-400 bg-slate-800 px-2.5 py-1 rounded-xl">
           {mode === 'solo' ? `ניחוש ${Math.min(guesses.length + 1, 6)}/6` : `${opponentName}: ${oppProgress.length}/6`}

@@ -144,11 +144,11 @@ export class GameSession {
   }
 }
 
-/** Full screen of a running game. Buttons carry data-a; "exit" and "rematch" are handled by the shell. */
+/** Full screen of a running game. Buttons carry data-a; "exit", "help" and "rematch" are handled by the shell. */
 export function renderGame(g: GameSession, names: Names): string {
   const v = g.engine.view!(g.s as any, names);
   return `<div class="fd-game">
-    <div class="fd-top"><button class="fd-btn2" data-a="exit">→ לובי</button><b>${esc(g.engine.title)}</b><span class="fd-pill">${g.wins.me} - ${g.wins.opp}</span></div>
+    <div class="fd-top"><span class="fd-nav"><button class="fd-btn2" data-a="exit">→ לובי</button><button class="fd-help" data-a="help" aria-label="איך משחקים">?</button></span><b>${esc(g.engine.title)}</b><span class="fd-pill">${g.wins.me} - ${g.wins.opp}</span></div>
     <div class="fd-banner ${v.cls}">${esc(v.text)}</div>
     ${v.html}
     ${g.result ? '<button class="fd-btn" data-a="rematch">🔄 סיבוב חוזר</button>' : ''}
@@ -156,11 +156,12 @@ export function renderGame(g: GameSession, names: Names): string {
 }
 
 /** Routes a tap inside renderGame's markup. Reaction taps (data-now) fire on pointerdown, the rest on click. */
-export function routeTap(ev: Event, g: GameSession, exit: () => void) {
+export function routeTap(ev: Event, g: GameSession, exit: () => void, help: () => void) {
   const el = (ev.target as Element | null)?.closest?.('[data-a]');
   if (!el || el.hasAttribute('disabled') || (ev.type === 'pointerdown') !== el.hasAttribute('data-now')) return;
   const a = el.getAttribute('data-a')!;
   if (a === 'exit') exit();
+  else if (a === 'help') help();
   else if (a === 'rematch') g.rematch();
   else g.act(JSON.parse(a));
 }

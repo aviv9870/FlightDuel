@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { buildSync } from 'esbuild';
 
 const load = async (f) => import('data:text/javascript,' + encodeURIComponent(buildSync({ entryPoints: [`src/games/duels/${f}.ts`], bundle: true, write: false, format: 'esm' }).outputFiles[0].text));
-const [C, P, T, K, X, G] = await Promise.all(['chess', 'poker', 'taki', 'checkers', 'ticTacToe', 'guessWho'].map(load));
+const [C, P, T, K, X, G, Q, Z] = await Promise.all(['chess', 'poker', 'taki', 'checkers', 'ticTacToe', 'guessWho', 'guessWhoParser', 'couplesQuiz'].map(load));
 const base = { me: 1, opp: 2, starter: 1 };
 
 // --- chess: number of legal move sequences, published reference values
@@ -84,4 +84,39 @@ assert.equal(G.PEOPLE.length, 24);
 const traits = G.PEOPLE.map((p) => G.QUESTIONS.map((q) => +q.test(p)).join(''));
 assert.equal(new Set(traits).size, 24, 'two characters cannot be told apart');
 for (const q of G.QUESTIONS) { const n = G.PEOPLE.filter(q.test).length; assert(n > 0 && n < 24, q.ask); }
+
+// free questions: the right answer for every character, or null when it is not fully understood
+const same = (text, test) => { const f = Q.parseQuestion(text); assert(f, `not understood: ${text}`); assert.deepEqual(G.PEOPLE.filter(f).map((p) => p.name), G.PEOPLE.filter(test).map((p) => p.name), text); };
+const man = (c) => c.sex === 'm';
+for (const [text, test] of [
+  ['יש לו משקפיים?', (c) => c.glasses], ['האם הדמות מרכיבה משקפיים', (c) => c.glasses], ['אין לה משקפיים?', (c) => !c.glasses], ['חובש כובע?', (c) => c.hat], ['הוא בלי כובע?', (c) => !c.hat], ['לובשת כובע?', (c) => c.hat],
+  ['יש לו זקן?', (c) => c.face === 'beard'], ['עם שפם?', (c) => c.face === 'mustache'], ['יש לו זקן או שפם?', (c) => c.face], ['יש לו זקן לבן?', (c) => c.face === 'beard' && c.hair === 'white'],
+  ['השיער שלו שחור?', (c) => c.hair === 'black'], ['יש לה שיער בלונדיני?', (c) => c.hair === 'blonde'], ['היא בלונדינית?', (c) => c.hair === 'blonde'], ["הוא ג'ינג'י?", (c) => c.hair === 'ginger'], ['ג׳ינג׳ית?', (c) => c.hair === 'ginger'], ['שיער חום?', (c) => c.hair === 'brown'], ['שיער לבן', (c) => c.hair === 'white'], ['הוא קירח?', (c) => c.hair === 'bald'], ['אין לו שיער?', (c) => c.hair === 'bald'], ['שיער שחור או חום?', (c) => ['black', 'brown'].includes(c.hair)], ['שיער כחול?', () => false],
+  ['זה גבר?', man], ['זאת אישה?', (c) => !man(c)], ['זה לא גבר?', (c) => !man(c)], ['האם האישה מרכיבה משקפיים?', (c) => c.glasses], ['גבר עם משקפיים?', (c) => man(c) && c.glasses], ['בלונדיני עם משקפיים', (c) => c.hair === 'blonde' && c.glasses],
+  ['החולצה אדומה?', (c) => c.shirt === 'red'], ['לובש חולצה בצבע כחול?', (c) => c.shirt === 'blue'], ['הוא לובש ירוק?', (c) => c.shirt === 'green'], ['חולצה שחורה ושיער שחור?', (c) => c.shirt === 'black' && c.hair === 'black'], ['חולצה צהובה או סגולה?', (c) => ['yellow', 'purple'].includes(c.shirt)],
+  ['הוא רופא?', (c) => c.field === 'health' && c.job.includes('רופא')], ['רופא שיניים?', (c) => c.name === 'ד״ר לב'], ['היא עורכת דין?', (c) => c.name === 'דנה'], ['עובד כטייס?', (c) => c.name === 'אמיר'], ['עובדת בבית חולים?', (c) => c.field === 'health'], ['הוא ספורטאי?', (c) => c.field === 'sport'], ['המקצוע קשור למוזיקה?', null], ['יש לה עגילים?', (c) => c.acc === 'earrings'], ['עונד שרשרת?', (c) => c.acc === 'chain'],
+  ...G.PEOPLE.map((p) => [`המקצוע הוא ${p.job}?`, p.job === 'כוכבת פופ' || p.job === 'שף צעקן' ? (c) => c === p : p.job === 'רופאה' ? (c) => c.job.startsWith('רופא') : (c) => c === p]),
+  ...G.QUESTIONS.map((x) => [x.ask, x.test])
+]) test ? same(text, test) : assert.equal(Q.parseQuestion(text), null, text);
+for (const text of ['', 'שלום', 'הוא נחמד?', 'יש לו כלב שחור?', 'העיניים כחולות?', 'משקפיים שחורים?', 'משקפיים חומים?', 'כובע לבן?', 'כובע שף?', 'הוא שחור?', 'הוא זקן?', 'זה זקן?', 'שיער ארוך?', 'יש לו חולצה?', 'זה אמיר?', 'אין לו כובע או משקפיים?', 'hat?', '<b>'])
+  assert.equal(Q.parseQuestion(text), null, `should not be understood: ${text}`);
+
+// guess who turns: an unclear question costs nothing, an answered one passes the turn only after DONE
+const a1 = G.guessWho.init(base), a2 = G.guessWho.init({ me: 2, opp: 1, starter: 1 });
+const send = (from, to, m) => (G.guessWho.act(from, m) || []).forEach((x) => G.guessWho.recv(to, JSON.parse(JSON.stringify(x))));
+send(a1, a2, { k: 'FREE', text: '  הוא   נחמד? ' }); assert.equal(a2.incoming, 'הוא נחמד?'); send(a2, a1, G.guessWho.bot(a2));
+assert(a1.unclear && a1.turn === 1 && a1.asked === null && !a1.log.length);
+send(a1, a2, { k: 'FREE', text: 'יש לו כובע?' }); send(a2, a1, G.guessWho.bot(a2));
+assert.deepEqual(a1.log, [{ mine: true, text: 'יש לו כובע?', yes: !!G.PEOPLE[a2.secret].hat }]);
+assert(a1.review && a2.turn === 1); send(a1, a2, { k: 'ASK', q: 0 }); assert.equal(a2.log.length, 1, 'one question a turn');
+send(a1, a2, { k: 'DONE' }); assert.deepEqual([a1.turn, a2.turn], [2, 2]);
+
+// couples quiz: 4 rounds without a repeated question, and the score
+const rounds = [1, 2, 3, 4].map(() => { const t = Z.couplesQuiz.init(base); Z.couplesQuiz.start(t); return t; });
+assert.equal(new Set(rounds.flatMap((t) => t.q)).size, 40);
+s = rounds[0]; for (let i = 0; i < 10; i++) Z.couplesQuiz.act(s, { k: 'PICK', o: 1 });
+assert.equal(Z.phase(s), 'waiting_partner'); Z.couplesQuiz.recv(s, { kind: 'ANSWERS', answers: [1, 1, 1, 0, 0, 0, 0, 0, 0, 0] });
+for (let i = 0; i < 10; i++) Z.couplesQuiz.act(s, { k: 'PICK', o: 1 });
+assert.equal(Z.phase(s), 'waiting_guesses'); Z.couplesQuiz.recv(s, { kind: 'GUESSES', answers: [1, 1, 1, 1, 1, 0, 0, 0, 0, 0] });
+assert.deepEqual([...Z.scores(s), s.won ?? Z.couplesQuiz.result(s)], [30, 50, 2]);
 console.log('rules: ok');

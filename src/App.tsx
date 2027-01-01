@@ -22,6 +22,8 @@ import { TakiGame } from './games/TakiGame';
 import { PokerGame } from './games/PokerGame';
 import { ChessGame } from './games/ChessGame';
 import { CheckersGame } from './games/CheckersGame';
+import { CouplesQuizGame } from './games/CouplesQuizGame';
+import { GameRulesModal, HelpContext, firstVisit, markVisited } from './games/GameRulesModal';
 import type { GameComponentProps, GameId } from './games/types';
 
 const GAMES: Partial<Record<GameId, React.FC<GameComponentProps>>> = {
@@ -34,6 +36,7 @@ const GAMES: Partial<Record<GameId, React.FC<GameComponentProps>>> = {
   poker: PokerGame,
   chess: ChessGame,
   checkers: CheckersGame,
+  couples_quiz: CouplesQuizGame,
   diag: PingPongDiag
 };
 const PACKET_BOTS = { connect4: connect4Bot, battleship: battleshipBot } as const;
@@ -52,6 +55,7 @@ export default function App() {
   const [rttMs, setRttMs] = useState<number | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [solo, setSolo] = useState(false);
+  const [rules, setRules] = useState<{ id: GameId; intro: boolean } | null>(null);
   const [codeInput, setCodeInput] = useState('');
   const [, redraw] = useReducer((n: number) => n + 1, 0);
 
@@ -70,13 +74,19 @@ export default function App() {
     transmit(type, payload).catch((err) => console.error('Send error:', err));
   };
 
+  /** Opens a game (null = lobby); the rules show by themselves the first time */
+  const showGame = (id: GameId | null) => {
+    setIncomingPacket(null); // a new game must not replay the previous game's last packet
+    setActiveGame(id);
+    setRules(id && firstVisit(id) ? { id, intro: true } : null);
+  };
+
   /** Back to the landing screen; safe to call in any state */
   const leave = (error: string | null = null) => {
     hostAuth.current?.dispose();
     hostAuth.current = null;
     guestAuth.current = null;
-    setActiveGame(null);
-    setIncomingPacket(null);
+    showGame(null);
     setRttMs(null);
     setRooms([]);
     setErrorMsg(error);
@@ -121,13 +131,9 @@ export default function App() {
         if (payload?.sentAt) setRttMs(Date.now() - payload.sentAt);
       } else if (type === 'SELECT_GAME') {
         if (!GAME_IDS.includes(payload?.gameId)) return;
-        flushSync(() => {
-          setIncomingPacket(null); // a new game must not replay the previous game's last packet
-          setActiveGame(payload.gameId);
-        });
+        flushSync(() => showGame(payload.gameId));
       } else if (type === 'EXIT_GAME') {
-        setIncomingPacket(null);
-        setActiveGame(null);
+        showGame(null);
       } else {
         // Render each packet on its own: batching would drop all but the last of a quick burst
         flushSync(() => setIncomingPacket(packet));
@@ -241,14 +247,12 @@ export default function App() {
 
   const launchGame = (gameId: GameId) => {
     audio.tap();
-    setIncomingPacket(null);
-    setActiveGame(gameId);
+    showGame(gameId);
     sendPacket('SELECT_GAME', { gameId });
   };
 
   const exitGame = () => {
-    setIncomingPacket(null);
-    setActiveGame(null);
+    showGame(null);
     sendPacket('EXIT_GAME', {});
   };
 
@@ -264,6 +268,7 @@ export default function App() {
     onBackToHub: exitGame
   };
   const playing = paired || solo;
+  const waiting = solo && rules?.intro; // the bot does not start before the first explanation was read
   const Game = activeGame && GAMES[activeGame];
   const packetBot = solo ? PACKET_BOTS[activeGame as keyof typeof PACKET_BOTS] : undefined;
 
@@ -300,11 +305,11 @@ export default function App() {
 
       {/* Main Content */}
       <main className="flex-1 flex flex-col">
-        {activeGame && playing ? (
-          <>
+        {activeGame && playing ? waiting ? null : (
+          <HelpContext.Provider value={() => setRules((r) => (r ? null : { id: activeGame, intro: false }))}>
             {Game && (packetBot ? <SoloPacketGame Game={Game} makeBot={packetBot} {...gameProps} /> : <Game key={activeGame} {...gameProps} />)}
             {ENGINES[activeGame] && <DuelGame key={activeGame} gameId={activeGame} {...gameProps} />}
-          </>
+          </HelpContext.Provider>
         ) : playing ? (
           /* GAME HUB LOBBY */
           <div className="max-w-md mx-auto w-full px-4 py-6 flex flex-col gap-4">
@@ -314,7 +319,10 @@ export default function App() {
                   <div className="text-xs text-violet-300 font-semibold">מצב יחיד · ללא אינטרנט</div>
                   <div className="text-lg font-bold mt-0.5">{nickname} <span className="text-slate-500 text-sm">נגד</span> הבוט 🤖</div>
                 </div>
-                <button onClick={() => setSolo(false)} className="px-3.5 py-2.5 rounded-xl bg-slate-800 text-sm font-semibold flex items-center gap-1.5">
+                <button onClick={() => {
+                  setRules(null);
+                  setSolo(false);
+                }} className="px-3.5 py-2.5 rounded-xl bg-slate-800 text-sm font-semibold flex items-center gap-1.5">
                   <LogOut className="w-4 h-4" /> למסך הראשי
                 </button>
               </div>
@@ -334,7 +342,7 @@ export default function App() {
               </button>
             </div>}
 
-            <Lobby mode={gameProps.mode} onPick={launchGame} />
+            <Lobby mode={gameProps.mode} onPick={launchGame} onHelp={(id) => setRules({ id, intro: false })} />
           </div>
         ) : (
           /* CONNECTION LANDING SCREEN */
@@ -521,6 +529,17 @@ export default function App() {
           </div>
         )}
       </main>
+
+      {rules && (
+        <GameRulesModal
+          gameId={rules.id}
+          intro={rules.intro}
+          onClose={() => {
+            if (rules.intro) markVisited(rules.id);
+            setRules(null);
+          }}
+        />
+      )}
     </div>
   );
 }

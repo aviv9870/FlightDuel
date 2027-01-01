@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { RotateCcw, ArrowRight, Trophy } from 'lucide-react';
 import { audio } from '../core/sound';
+import { HelpButton } from './GameRulesModal';
 import type { GameComponentProps } from './types';
 
 const ROWS = 6;
@@ -132,12 +133,15 @@ export const Connect4Game: React.FC<GameComponentProps> = ({
   return (
     <div className="flex flex-col h-full max-w-md mx-auto w-full px-4 py-4">
       <div className="flex items-center justify-between mb-4">
-        <button
-          onClick={onBackToHub}
-          className="flex items-center gap-1.5 text-slate-400 hover:text-white text-sm bg-slate-800/70 px-3 py-1.5 rounded-xl"
-        >
-          <ArrowRight className="w-4 h-4" /> לובי
-        </button>
+        <span className="flex items-center gap-1.5">
+          <button
+            onClick={onBackToHub}
+            className="flex items-center gap-1.5 text-slate-400 hover:text-white text-sm bg-slate-800/70 px-3 py-1.5 rounded-xl"
+          >
+            <ArrowRight className="w-4 h-4" /> לובי
+          </button>
+          <HelpButton />
+        </span>
         <h2 className="font-bold text-lg text-white">ארבע בשורה</h2>
         <div className="text-xs font-mono bg-slate-800 px-3 py-1.5 rounded-xl text-slate-300">
           {scores.me} - {scores.opp}

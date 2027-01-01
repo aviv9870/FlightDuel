@@ -6,7 +6,7 @@ import type { GameId, GameMode } from './games/types';
 const Heading: React.FC<{ children: React.ReactNode }> = ({ children }) => <h2 className="text-sm font-black text-amber-300 mb-2">{children}</h2>;
 
 /** Game list, the same for a duel and for solo mode */
-export const Lobby: React.FC<{ mode: GameMode; onPick: (id: GameId) => void }> = ({ mode, onPick }) => {
+export const Lobby: React.FC<{ mode: GameMode; onPick: (id: GameId) => void; onHelp: (id: GameId) => void }> = ({ mode, onPick, onHelp }) => {
   const [note, setNote] = useState(false);
   useEffect(() => {
     if (!note) return;
@@ -20,15 +20,29 @@ export const Lobby: React.FC<{ mode: GameMode; onPick: (id: GameId) => void }> =
           <Heading>{group.title}</Heading>
           <div className="grid grid-cols-2 gap-2.5">
             {group.games.map((g) => (
-              <button
-                key={g.id}
-                onClick={() => onPick(g.id as GameId)}
-                className="text-right p-3.5 rounded-2xl bg-slate-900 border border-slate-800 hover:border-sky-500/50 active:scale-[0.98] transition"
-              >
-                <div className="text-2xl mb-1.5">{g.icon}</div>
-                <div className="font-bold text-sm">{g.name}</div>
-                <div className="text-[11px] leading-snug text-slate-400 mt-0.5">{g.sub}</div>
-              </button>
+              <div key={g.id} className={`relative flex ${group.games.length === 1 ? 'col-span-2' : ''}`}>
+                <button
+                  onClick={() => onPick(g.id as GameId)}
+                  className={`flex-1 text-right p-3.5 rounded-2xl border active:scale-[0.98] transition ${g.tag ? 'bg-gradient-to-l from-rose-950 to-slate-900 border-rose-400/40' : 'bg-slate-900 border-slate-800 hover:border-sky-500/50'}`}
+                >
+                  <div className="text-2xl mb-1.5">{g.icon}</div>
+                  <div className="font-bold text-sm">
+                    {g.name}
+                    {g.tag && <span className="ms-2 text-[11px] font-black bg-rose-400 text-slate-950 px-2 py-0.5 rounded-full">{g.tag}</span>}
+                  </div>
+                  <div className="text-[11px] leading-snug text-slate-400 mt-0.5">{g.sub}</div>
+                </button>
+                <button
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onHelp(g.id as GameId);
+                  }}
+                  aria-label={`איך משחקים: ${g.name}`}
+                  className="absolute top-2 left-2 w-9 h-9 rounded-full bg-sky-950 border border-sky-400/60 text-sky-200 font-black"
+                >
+                  ?
+                </button>
+              </div>
             ))}
           </div>
         </section>

@@ -17,6 +17,7 @@ export type GameId =
   | 'poker'
   | 'chess'
   | 'checkers'
+  | 'couples_quiz'
   | 'diag';
 
 /** p2p = against the other phone, solo = offline against a local bot */

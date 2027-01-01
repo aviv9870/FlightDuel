@@ -17,6 +17,7 @@ const js = buildSync({
     export * as checkers from './src/games/duels/checkers.ts';
     export * as ttt from './src/games/duels/ticTacToe.ts';
     export * as who from './src/games/duels/guessWho.ts';
+    export { couplesQuiz } from './src/games/duels/couplesQuiz.ts';
     export { RIDDLES } from './src/shared/riddles.ts';
     export { feedback } from './src/games/duels/mastermind.ts';
     export { handTotal } from './src/games/duels/blackjackDuel.ts';`, resolveDir: '.' },
@@ -24,7 +25,7 @@ const js = buildSync({
 }).outputFiles[0].text;
 const FD = await import('data:text/javascript,' + encodeURIComponent(js));
 const pick = (l) => l[Math.floor(Math.random() * l.length)];
-const engines = { ...FD.ENGINES, taki: FD.taki.taki, poker: FD.poker.poker, chess: FD.chess.chess, checkers: FD.checkers.checkers, tictactoe: FD.ttt.ticTacToe, guess_who: FD.who.guessWho };
+const engines = { ...FD.ENGINES, taki: FD.taki.taki, poker: FD.poker.poker, chess: FD.chess.chess, checkers: FD.checkers.checkers, tictactoe: FD.ttt.ticTacToe, guess_who: FD.who.guessWho, couples_quiz: FD.couplesQuiz };
 const sleep = (ms) => new Promise((r) => real(r, ms));
 
 /** In-order JSON link with random latency; returns the largest packet seen */
@@ -45,10 +46,11 @@ const choices = {
   chess: (s) => (s.mins === null ? [{ k: 'TIME', m: pick([0, 10]) }] : FD.chess.toMove(s) !== s.me ? [] : FD.chess.moves(s.pos).map((m) => ({ from: FD.chess.sqName(m.f), to: FD.chess.sqName(m.t), ...(m.p ? { promo: pick(['q', 'n']) } : {}) })).concat(Math.random() < 0.01 ? { k: 'RESIGN' } : [])),
   checkers: (s) => (s.turn !== s.me ? [] : FD.checkers.steps(s).map((m) => ({ f: m.f, t: m.t }))),
   tictactoe: (s) => (!s.mode ? [{ k: 'MODE', m: pick(['classic', 'infinity']) }] : s.turn !== s.me ? [] : s.cells.flatMap((c, i) => (c ? [] : [{ i }]))),
-  guess_who: (s) => (s.voice ? [{ k: 'REPLY', y: 1 }] : s.turn !== s.me ? [] : [{ k: 'AUTO' }, ...(FD.who.candidates(s).length < 3 ? FD.who.candidates(s).map((c) => ({ k: 'GUESS', c })) : FD.who.QUESTIONS.map((_, q) => ({ k: 'ASK', q }))), { k: 'ASK', q: -1 }])
+  guess_who: (s) => (s.voice ? [{ k: 'REPLY', y: 1 }] : s.incoming ? [{ k: 'FREE_A', y: pick([0, 1]) }] : s.review ? [{ k: 'AUTO' }, { k: 'DONE' }] : s.turn !== s.me ? [] : [{ k: 'AUTO' }, ...(FD.who.candidates(s).length < 3 ? FD.who.candidates(s).map((c) => ({ k: 'GUESS', c })) : FD.who.QUESTIONS.map((_, q) => ({ k: 'ASK', q }))), { k: 'ASK', q: -1 }, { k: 'FREE', text: pick(['יש לו כובע?', 'יש לו חיית מחמד?', 'ש'.repeat(200)]) }]),
+  couples_quiz: () => [{ k: 'PICK', o: 0 }, { k: 'PICK', o: 1 }, { k: 'PICK', o: 2 }, { k: 'BACK' }]
 };
 const buttons = (g) => (choices[g.engine.id] ? (g.result ? [] : choices[g.engine.id](g.s)) : [...FD.renderGame(g, { me: '<b>x', opp: 'y' }).matchAll(/data-a="([^"]*)"( disabled)?/g)]
-  .filter((m) => !m[2]).map((m) => m[1].replace(/&quot;/g, '"')).filter((a) => a !== 'exit' && a !== 'rematch').map((a) => JSON.parse(a)));
+  .filter((m) => !m[2]).map((m) => m[1].replace(/&quot;/g, '"')).filter((a) => !['exit', 'help', 'rematch'].includes(a)).map((a) => JSON.parse(a)));
 
 /** What both phones must agree on */
 const shared = {
@@ -57,7 +59,8 @@ const shared = {
   chess: (s) => [s.pos, s.won, s.why, s.taken, s.mins],
   checkers: (s) => [s.b, s.turn, s.won],
   tictactoe: (s) => [s.mode, s.cells, s.marks, s.won, s.line],
-  guess_who: (s) => (s.me === 1 ? [s.secret, s.oppSecret, s.guess] : [s.oppSecret, s.secret, s.guess]),
+  guess_who: (s) => (s.me === 1 ? [s.secret, s.oppSecret, s.guess, s.log.map((l) => [l.mine, l.text, l.yes])] : [s.oppSecret, s.secret, s.guess, s.log.map((l) => [!l.mine, l.text, l.yes])]),
+  couples_quiz: (s) => (s.me === 1 ? [s.q, s.mine, s.theirs, s.guess, s.theirGuess] : [s.q, s.theirs, s.mine, s.theirGuess, s.guess]),
   ultimate_ttt: (s) => [s.cells, s.subs, s.next, s.won],
   dots_boxes: (s) => [s.h, s.v, s.box, s.turn],
   memory_duel: (s) => [s.order, s.own],
@@ -100,7 +103,7 @@ async function match(id) {
     assert.equal(h.round, round + 1); assert.equal(g.round, round + 1);
   }
   h.close(); g.close();
-  assert(l.max <= 260, `${id} packet of ${l.max} bytes`);
+  assert(l.max <= 420, `${id} packet of ${l.max} bytes`);
   return `${id}: results ${results.join('')}, largest packet ${l.max} bytes`;
 }
 
